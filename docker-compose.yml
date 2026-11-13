@@ -27,6 +27,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
       SERVER_PORT: "8080"
       RAG_SERVICE_URL: http://rag-service:8000
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-default-dev-key}
       JWT_SECRET: ${JWT_SECRET:-dGhpcy1pcy1hLXBsYWNlaG9sZGVyLXNlY3JldC1rZXktZm9yLWRldi1vbmx5LTMyYg==}
       JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-900000}
       JWT_REFRESH_EXPIRATION_MS: ${JWT_REFRESH_EXPIRATION_MS:-604800000}
@@ -47,8 +48,8 @@ services:
   rag-service:
     build: ./rag-service
     environment:
-      POSTGRES_HOST: ${DB_HOST:-postgres}
-      DB_HOST: ${DB_HOST:-postgres}
+      POSTGRES_HOST: postgres
+      DB_HOST: postgres
       DB_PORT: ${DB_PORT:-5432}
       DB_NAME: ${DB_NAME:-knowledge_assistant}
       DB_USERNAME: ${DB_USERNAME:-postgres}
@@ -59,7 +60,7 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - C:/tmp/knowledge-assistant-uploads:/app/uploads:ro
+      - document-uploads:/app/uploads:ro
     depends_on:
       postgres:
         condition: service_healthy
