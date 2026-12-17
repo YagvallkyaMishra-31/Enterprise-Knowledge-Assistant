@@ -1,22 +1,40 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { AuthContext } from './AuthContext'
+import { revokeSession } from '../api/auth'
 
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(null)
-  const [user, setUser] = useState(null)
+  const [session, setSession] = useState(null)
+  const refresh = useRef(null)
 
-  const login = useCallback((accessToken, userInfo) => {
-    setToken(accessToken)
-    setUser(userInfo)
+  const login = useCallback(({ accessToken, refreshToken, expiresIn }, user) => {
+    refresh.current = refreshToken
+    setSession({ token: accessToken, user, expiresAt: Date.now() + expiresIn })
   }, [])
 
   const logout = useCallback(() => {
-    setToken(null)
-    setUser(null)
+    const token = refresh.current
+    refresh.current = null
+    setSession(null)
+    if (token) void revokeSession(token).catch(() => {
+      console.warn('Local session cleared. Server logout could not be confirmed.')
+    })
   }, [])
 
+  useEffect(() => {
+    if (!session) return
+    const checkExpiry = () => {
+      if (Date.now() >= session.expiresAt) logout()
+    }
+    const timer = setTimeout(checkExpiry, Math.max(0, session.expiresAt - Date.now()))
+    document.addEventListener('visibilitychange', checkExpiry)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', checkExpiry)
+    }
+  }, [session, logout])
+
   return (
-    <AuthContext.Provider value={{ token, user, login, logout }}>
+    <AuthContext.Provider value={{ token: session?.token, user: session?.user, login, logout }}>
       {children}
     </AuthContext.Provider>
   )

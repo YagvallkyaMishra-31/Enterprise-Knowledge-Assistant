@@ -20,7 +20,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.UUID;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.HexFormat;
 
 /** Implementation of AuthService handling JWT generation, user persistence, and token rotation. */
 @Service
@@ -78,29 +83,44 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = InvalidTokenException.class)
     public AuthResponse refresh(RefreshRequest request) {
-        RefreshToken oldToken = refreshTokenRepository.findByToken(request.refreshToken())
-                .orElseThrow(() -> new InvalidTokenException("Refresh token not found"));
-
-        if (oldToken.getExpiryDate().isBefore(Instant.now())) {
-            refreshTokenRepository.delete(oldToken);
-            throw new InvalidTokenException("Refresh token has expired");
+        RefreshToken oldToken = refreshTokenRepository.findByToken(digest(request.refreshToken()))
+                .orElseThrow(() -> new InvalidTokenException("Invalid refresh token"));
+        refreshTokenRepository.delete(oldToken);
+        if (!oldToken.getExpiryDate().isAfter(Instant.now())) {
+            throw new InvalidTokenException("Invalid refresh token");
         }
+        return buildAuthResponse(oldToken.getUser());
+    }
 
-        User user = oldToken.getUser();
-        refreshTokenRepository.delete(oldToken); // Rotate the token
+    @Override
+    @Transactional
+    public void logout(RefreshRequest request) {
+        refreshTokenRepository.findByToken(digest(request.refreshToken()))
+                .ifPresent(refreshTokenRepository::delete);
+    }
 
-        return buildAuthResponse(user);
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private static String digest(String token) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
     }
 
     private AuthResponse buildAuthResponse(User user) {
         String accessToken = jwtService.generateToken(user.getEmail(), user.getId().toString());
-        String refreshTokenString = UUID.randomUUID().toString();
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        String refreshTokenString = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         
         RefreshToken refreshToken = RefreshToken.builder()
                 .user(user)
-                .token(refreshTokenString)
+                .token(digest(refreshTokenString))
                 .expiryDate(Instant.now().plusMillis(jwtRefreshExpirationMs))
                 .build();
         refreshTokenRepository.save(refreshToken);
