@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEMO_DB_PASSWORD="$(openssl rand -hex 24)"
 export WORKSPACE_ENABLED=true
-project="eka-restart-$$"
+project="eka-restart-$(openssl rand -hex 8)"
 compose() { docker compose -p "$project" -f infra/demo/compose.yml "$@"; }
 wait_ready() {
   for attempt in {1..60}; do
@@ -19,7 +19,7 @@ work=$(mktemp -d)
 cleanup() {
   if [[ -n "${runner:-}" ]]; then kill "$runner" 2>/dev/null || true; fi
   compose down --volumes
-  rm -f "$work/resume" "$work/result"
+  rm -f "$work/resume" "$work/result" "$work/restore.yml"
   rmdir "$work"
 }
 trap cleanup EXIT
@@ -35,7 +35,24 @@ for attempt in {1..180}; do
   sleep 1
 done
 grep -q '^REPLACE TEST CONTAINER' "$work/result"
-compose up -d --no-deps --force-recreate demo
+if [[ "${1:-}" == "--restore" ]]; then
+  # Keep all data inside the disposable stack. Never connect to the hosted database.
+  compose stop demo
+  compose exec -T db createdb -U postgres restored
+  compose exec -T db pg_dump -U postgres -Fc sample |
+    compose exec -T db pg_restore -U postgres --exit-on-error --single-transaction -d restored
+  cat > "$work/restore.yml" <<'YAML'
+services:
+  demo:
+    environment:
+      DB_NAME: restored
+YAML
+  docker compose -p "$project" -f infra/demo/compose.yml -f "$work/restore.yml" up -d --no-deps --force-recreate demo
+  compose exec -T demo printenv DB_NAME | grep -qx restored
+  echo 'PASS restored local PostgreSQL snapshot into a separate database'
+else
+  compose up -d --no-deps --force-recreate demo
+fi
 wait_ready
 echo resume >&3
 status=0

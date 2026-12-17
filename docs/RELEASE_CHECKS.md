@@ -44,3 +44,7 @@ Run `node frontend/tests/workspace.mjs --disabled` against the combined containe
 ### Document recovery after application replacement
 
 With Docker, local Ollama, frontend dependencies and port 10000 available, run `bash infra/test-workspace-restart.sh`. It creates an isolated database and a 512 MiB application container, simulates a failed document list in the browser, retries, uploads sample text and cancels deletion. It replaces the app container while keeping the database, checks that the old token fails, signs in again and requires a correct answer citing the original document ID. It deletes the test account and tears down its own stack. This checks application replacement only. Database backup restoration is a separate exercise.
+
+### Isolated backup restoration
+
+Run `bash infra/test-workspace-restart.sh --restore` to stop the disposable application after indexing and pipe a PostgreSQL custom-format dump directly into a new database in the same test cluster. The replacement application must point to the restored database, accept a fresh login, return the original document and cite it. No dump is written to the project. This verifies logical restoration with synthetic data. It does not establish recovery objectives, automated hosted backups or recovery from a lost cluster.
