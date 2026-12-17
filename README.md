@@ -77,12 +77,9 @@ cloudflared tunnel --url http://localhost:80
 
 ## Retrieval Quality
 
-Our pipeline was rigorously evaluated in Phase 7 using the **RAGAS** framework. By maintaining local LLM-as-a-judge capabilities, we ensured quality without vendor lock-in.
+The [local RAGAS benchmark](rag-service/eval/README.md) uses 12 factual questions and three separate abstention tests over two sample documents. The [run report](rag-service/eval/results/latest_run.json) includes individual answers, retrieved passages, metric coverage, model digests and timing.
 
-* **Context Precision:** ~0.92 (High relevance of retrieved context)
-* **Context Recall:** ~0.89 (Comprehensive retrieval of necessary facts)
-* **Faithfulness:** ~0.95 (No hallucinated details; strictly grounded)
-* **Answer Relevancy:** ~0.91 (Direct and focused answers)
+Phi-3 Mini answers and judges the questions. This small self-evaluation is useful for finding regressions. Score changes can reflect generation variability, and a high score does not guarantee factual accuracy.
 
 ## Screenshots
 
