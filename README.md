@@ -5,6 +5,10 @@
 
 A production-grade RAG platform where users upload documents and get answers that are always grounded in and cited from their own content — self-hosted end to end, with measurable retrieval quality.
 
+## Public sample demo
+
+The [delivery plan](docs/DELIVERY.md) and [secure setup guide](docs/CLOUD_SETUP.md) describe a separate, preset-only demo. The regular application still uses Ollama by default. The combined demo image has been tested locally. Live cloud inference and hosting remain unverified.
+
 ## Architecture
 
 The system follows a polyglot microservice architecture designed for isolation and scalability:

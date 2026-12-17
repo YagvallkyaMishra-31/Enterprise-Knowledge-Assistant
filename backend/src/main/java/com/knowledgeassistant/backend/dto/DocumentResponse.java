@@ -11,6 +11,9 @@ public record DocumentResponse(
         String filename,
         UploadStatus uploadStatus,
         Long fileSizeBytes,
-        Instant createdAt
+        Instant createdAt,
+        Integer pageCount,
+        String failureReason,
+        boolean retryable
 ) {
 }

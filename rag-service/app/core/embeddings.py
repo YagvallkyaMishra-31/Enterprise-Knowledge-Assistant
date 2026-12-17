@@ -1,42 +1,40 @@
-"""Integration with Ollama for text embeddings."""
+"""Embedding clients for separate 768-dimensional vector spaces."""
+import math
 
 import httpx
-from typing import List
+
 from app.core.config import settings
 
-class EmbeddingError(Exception):
-    """Raised when the embedding generation fails."""
-    pass
 
-def get_embedding(text: str) -> List[float]:
-    """
-    Fetches a 768-length float vector from Ollama's /api/embeddings endpoint using nomic-embed-text.
-    
-    Raises:
-        EmbeddingError: If Ollama is unreachable, returns an error, or the vector shape is unexpected.
-    """
-    url = f"{settings.OLLAMA_BASE_URL.rstrip('/')}/api/embeddings"
-    payload = {
-        "model": "nomic-embed-text",
-        "prompt": text
-    }
-    
+class EmbeddingError(Exception):
+    """Safe error for callers. Provider payloads may contain document text."""
+
+
+def get_embedding(text: str) -> list[float]:
+    cloud = settings.AI_MODE == "cloud"
+    if cloud:
+        url = (f"https://api.cloudflare.com/client/v4/accounts/{settings.CF_ACCOUNT_ID}"
+               f"/ai/run/{settings.embedding_model}")
+        headers = {"Authorization": f"Bearer {settings.CF_API_TOKEN}"}
+        body = {"text": [text]}
+    else:
+        url = settings.OLLAMA_BASE_URL.rstrip("/") + "/api/embeddings"
+        headers = {}
+        body = {"prompt": text, "model": settings.embedding_model}
+
     try:
-        with httpx.Client(timeout=300.0) as client:
-            response = client.post(url, json=payload)
+        with httpx.Client(timeout=25 if cloud else 300) as client:
+            response = client.post(url, json=body, headers=headers)
+            if response.status_code == 429:
+                raise EmbeddingError("Embedding quota reached. Try again later.")
             response.raise_for_status()
-            
-            data = response.json()
-            embedding = data.get("embedding")
-            
-            if not embedding or not isinstance(embedding, list):
-                raise EmbeddingError("Response from Ollama did not contain a valid 'embedding' list.")
-                
-            if len(embedding) != 768:
-                raise EmbeddingError(f"Expected embedding of length 768, got {len(embedding)}.")
-                
-            return embedding
-    except httpx.RequestError as e:
-        raise EmbeddingError(f"Failed to connect to Ollama: {str(e)}") from e
-    except httpx.HTTPStatusError as e:
-        raise EmbeddingError(f"Ollama returned HTTP {e.response.status_code}: {e.response.text}") from e
+            result = response.json()
+            if cloud and result.get("success") is not True:
+                raise EmbeddingError("Embedding request rejected")
+            vector = result["result"]["data"][0] if cloud else result["embedding"]
+            if (not isinstance(vector, list) or len(vector) != 768 or not any(vector)
+                    or not all(type(v) in (int, float) and math.isfinite(v) for v in vector)):
+                raise EmbeddingError("Invalid embedding vector")
+            return vector
+    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError, AttributeError, OverflowError):
+        raise EmbeddingError("Embedding service unavailable") from None

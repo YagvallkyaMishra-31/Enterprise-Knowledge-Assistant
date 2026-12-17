@@ -18,6 +18,8 @@ export async function uploadDocument(token, file) {
     headers: authHeaders(token),
     body: form,
   })
+  if (res.status === 409) throw new Error('This file is already in your documents.')
+  if (res.status === 400 && !file.size) throw new Error('Select a non-empty file.')
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
     throw new Error(err.message || `Upload failed (${res.status})`)
@@ -31,4 +33,13 @@ export async function deleteDocument(token, id) {
     headers: authHeaders(token),
   })
   if (!res.ok) throw new Error(`Delete failed (${res.status})`)
+}
+
+export async function retryDocument(token, id) {
+  const res = await fetch(`${BASE}/${id}/retry`, {
+    method: 'POST',
+    headers: authHeaders(token),
+  })
+  if (!res.ok) throw new Error(`Retry failed (${res.status})`)
+  return res.json()
 }

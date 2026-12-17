@@ -117,6 +117,16 @@ public class ChatServiceImpl implements ChatService {
         // 2. Sliding window rate limit check
         enforceRateLimit(userId);
 
+        return stream(session, userId, question);
+    }
+
+    @Override
+    public SseEmitter streamSample(UUID sampleOwner, String question) {
+        enforceRateLimit(sampleOwner);
+        return stream(null, sampleOwner, question);
+    }
+
+    private SseEmitter stream(ChatSession session, UUID userId, String question) {
         // 3. Setup SSE emitter (long timeout to prevent client drops during thinking)
         SseEmitter emitter = new SseEmitter(180000L); // 3 minutes
         
@@ -173,7 +183,7 @@ public class ChatServiceImpl implements ChatService {
                             emitter.send(SseEmitter.event().name("token").data(line));
                         } else if ("done".equals(type)) {
                             // Save history before completing
-                            saveQaPair(session, question, fullAnswer.toString(), sourcesJson.toString());
+                            if (session != null) saveQaPair(session, question, fullAnswer.toString(), sourcesJson.toString());
                             emitter.send(SseEmitter.event().name("done").data(line));
                             emitter.complete();
                         } else if ("error".equals(type)) {
@@ -187,7 +197,7 @@ public class ChatServiceImpl implements ChatService {
                 });
             } catch (Exception ex) {
                 log.error("HTTP request to rag-service failed", ex);
-                sendErrorEvent(emitter, "Failed to communicate with RAG service: " + ex.getMessage());
+                sendErrorEvent(emitter, "Unable to reach the answer service.");
                 emitter.completeWithError(ex);
             }
         });
@@ -195,7 +205,7 @@ public class ChatServiceImpl implements ChatService {
         return emitter;
     }
 
-    private void enforceRateLimit(UUID userId) {
+    private synchronized void enforceRateLimit(UUID userId) {
         long now = System.currentTimeMillis();
         long oneMinuteAgo = now - 60000;
         

@@ -5,7 +5,7 @@ import logging
 
 from app.core.config import settings
 from app.core.retrieval import retrieve_chunks
-from app.core.generation import generate_answer
+from app.core.generation import FALLBACK, generate_answer
 
 logger = logging.getLogger(__name__)
 
@@ -52,13 +52,11 @@ def execute_rag_query(user_id: str, question: str) -> Dict[str, Any]:
         max_distance=settings.RAG_MAX_DISTANCE
     )
     
-    has_context = len(chunks) > 0
-    
     # 2. Generate answer
     answer = generate_answer(question=question, context_chunks=chunks)
     
     return {
         "answer": answer,
-        "hasContext": has_context,
-        "sources": format_sources(chunks)
+        "hasContext": bool(chunks) and answer != FALLBACK,
+        "sources": [] if answer == FALLBACK else format_sources(chunks)
     }

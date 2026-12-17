@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { listDocuments, uploadDocument, deleteDocument } from '../api/documents'
+import { listDocuments, uploadDocument, retryDocument, deleteDocument } from '../api/documents'
 import {
   Upload, Trash2, FileText, CheckCircle2, Clock, AlertCircle,
   Loader2, LogOut, MessageSquare, XCircle, BookOpen, Plus
@@ -44,6 +44,7 @@ export default function DocumentsPage() {
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState(null)
+  const [retryId, setRetryId] = useState(null)
   const [deleteId, setDeleteId] = useState(null)
   const fileRef = useRef(null)
   const pollRef = useRef(null)
@@ -87,6 +88,18 @@ export default function DocumentsPage() {
     } finally {
       setUploading(false)
       if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
+  async function handleRetry(id) {
+    setRetryId(id)
+    try {
+      await retryDocument(token, id)
+      await fetchDocs()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setRetryId(null)
     }
   }
 
@@ -210,7 +223,17 @@ export default function DocumentsPage() {
                         <span className="text-[#1a1a1a] font-medium truncate max-w-xs">{doc.filename}</span>
                       </td>
                       <td className="px-5 py-3 text-[#737373]">{formatSize(doc.fileSizeBytes)}</td>
-                      <td className="px-5 py-3"><StatusBadge status={doc.uploadStatus} /></td>
+                      <td className="px-5 py-3">
+                        <StatusBadge status={doc.uploadStatus} />
+                        {doc.pageCount && <span className="ml-2 text-xs">{doc.pageCount} pages</span>}
+                        {doc.failureReason && <p className="mt-1 text-xs text-red-700">{doc.failureReason}</p>}
+                        {doc.retryable && (
+                          <button onClick={() => handleRetry(doc.id)} disabled={retryId !== null}
+                            className="mt-1 block text-xs font-medium text-[#0f766e] hover:underline">
+                            {retryId === doc.id ? 'Retrying…' : 'Retry processing'}
+                          </button>
+                        )}
+                      </td>
                       <td className="px-5 py-3 text-[#737373]">{formatDate(doc.createdAt)}</td>
                       <td className="px-5 py-3">
                         <button

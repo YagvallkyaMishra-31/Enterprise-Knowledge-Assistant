@@ -54,6 +54,7 @@ services:
       DB_NAME: ${DB_NAME:-knowledge_assistant}
       DB_USERNAME: ${DB_USERNAME:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      RAG_MAX_DISTANCE: ${RAG_MAX_DISTANCE:-0.4}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-default-dev-key}
       UPLOAD_ROOT_PATH: /app/uploads

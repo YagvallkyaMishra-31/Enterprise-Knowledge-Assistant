@@ -60,11 +60,12 @@ def retrieve_chunks(user_id: str, question: str, top_k: int, max_distance: float
                 JOIN documents d ON d.id = dc.document_id
                 WHERE d.user_id = %s
                   AND d.upload_status = 'READY'
+                  AND dc.embedding_model = %s
                   AND (dc.embedding <=> %s::vector) <= %s
                 ORDER BY distance ASC
                 LIMIT %s
                 """,
-                (query_embedding, user_id, query_embedding, max_distance, top_k)
+                (query_embedding, user_id, settings.embedding_model, query_embedding, max_distance, top_k)
             )
             
             results = []

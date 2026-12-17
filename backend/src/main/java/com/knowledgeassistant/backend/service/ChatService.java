@@ -11,6 +11,8 @@ import java.util.UUID;
 /** Service interface for managing chat sessions and orchestrating RAG queries. */
 public interface ChatService {
 
+    SseEmitter streamSample(UUID sampleOwner, String question);
+
     /**
      * Creates a new chat session for the given user.
      *

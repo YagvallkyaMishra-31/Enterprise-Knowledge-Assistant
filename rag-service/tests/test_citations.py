@@ -44,7 +44,7 @@ class CitationTests(unittest.TestCase):
             patch("app.api.internal.retrieve_chunks", return_value=[chunk]),
             patch("app.services.rag_query_service.retrieve_chunks", return_value=[chunk]),
             patch("app.services.rag_query_service.generate_answer", return_value="Answer"),
-            patch("app.api.internal.generate_answer_stream", return_value=[]),
+            patch("app.api.internal.generate_answer_stream", return_value=[json.dumps({"type": "token", "text": "Answer"})]),
         ):
             result = client.post("/internal/query", **options).raise_for_status().json()
             stream = client.post("/internal/query-stream", **options).raise_for_status()
