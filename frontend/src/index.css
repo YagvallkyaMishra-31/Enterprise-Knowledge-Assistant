@@ -150,3 +150,23 @@
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }
 }
+
+@layer base {
+  button:enabled { cursor: pointer; }
+  :is(button, a, input[type="checkbox"]):focus-visible {
+    outline: 3px solid #15968a;
+    outline-offset: 3px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+@layer components {
+  @media (max-width: 767px) {
+    .input-base, textarea#question { font-size: 16px; }
+  }
+}

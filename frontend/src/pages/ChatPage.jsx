@@ -1,3 +1,4 @@
+import Bookplate from '../components/Bookplate'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -33,12 +34,12 @@ function CitationBlock({ sources }) {
       </div>
       <ul className="space-y-1.5">
         {items.map((src, i) => (
-          <li key={i} className="text-[12px] text-[#374151] flex items-start gap-1.5">
+          <li key={i} className="text-[13px] text-[#374151] flex items-start gap-1.5">
             <ChevronRight size={11} className="mt-0.5 shrink-0 text-[#0f766e] opacity-60" />
             <span className="min-w-0 break-words">
               <span className="font-medium">{src.filename || src.documentName || 'Document'}</span>
               {src.pageNumber != null && <span> · p. {src.pageNumber}</span>}
-              {src.chunkText && <span className="text-[#6b7280] ml-1">— {src.chunkText}</span>}
+              {src.chunkText && <span className="block text-[#475952] mt-1">{src.chunkText}</span>}
             </span>
           </li>
         ))}
@@ -68,7 +69,7 @@ function MessageBubble({ role, text, sources, isStreaming }) {
 
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'} mb-4`}>
-      <div className={`max-w-[70%] ${
+      <div className={`max-w-[94%] sm:max-w-[76%] min-w-0 [overflow-wrap:anywhere] ${
         isUser
           ? 'bg-[#0f766e] text-white rounded-2xl rounded-br-md'
           : 'bg-white border border-[#e5e5e5] text-[#1a1a1a] rounded-2xl rounded-bl-md shadow-sm'
@@ -139,6 +140,7 @@ export default function ChatPage() {
   useEffect(() => { scrollToBottom() }, [messages, streamText, scrollToBottom])
 
   async function handleNewSession() {
+    setError(null)
     setCreatingSess(true)
     try {
       const sess = await createSession(token)
@@ -199,7 +201,7 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="h-dvh flex flex-col md:flex-row bg-[#f7f7f8]">
+    <div className="h-dvh flex flex-col md:flex-row bg-[#f5f7f4]">
       {/* ── Sidebar ── */}
       <button type="button" className="md:hidden bg-white border-b px-4 py-3 text-left text-sm font-semibold text-teal-800"
         aria-expanded={menuOpen} aria-controls="workspace-menu" onClick={() => setMenuOpen(open => !open)}>
@@ -208,7 +210,7 @@ export default function ChatPage() {
       <aside id="workspace-menu" className={`${menuOpen ? 'flex' : 'hidden'} md:flex w-full md:w-[260px] max-h-[65dvh] md:max-h-none overflow-y-auto shrink-0 bg-white border-r border-[#e5e5e5] flex-col`}>
         {/* Sidebar header */}
         <div className="h-[52px] shrink-0 flex items-center gap-2.5 px-4 border-b border-[#e5e5e5]">
-          <div className="w-7 h-7 rounded-md bg-[#0f766e] flex items-center justify-center">
+          <div className="w-7 h-7 rounded-md bg-[#103d3b] flex items-center justify-center">
             <BookOpen size={14} className="text-white" strokeWidth={2.2} />
           </div>
           <span className="text-[13px] font-semibold text-[#1a1a1a] tracking-tight">
@@ -217,7 +219,7 @@ export default function ChatPage() {
         </div>
 
         {/* New chat button */}
-        <div className="px-3 pt-3">
+        {sessionId && <div className="px-3 pt-3">
           <button
             onClick={() => { setMenuOpen(false); handleNewSession() }}
             disabled={creatingSess}
@@ -226,14 +228,14 @@ export default function ChatPage() {
             {creatingSess ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
             New conversation
           </button>
-        </div>
+        </div>}
 
         {/* Session list */}
         <nav className="flex-1 overflow-auto custom-scrollbar px-2 py-2 space-y-0.5">
           {loadingSessions ? (
             <div className="space-y-2 px-1 pt-2">{[1, 2, 3].map(i => <div key={i} className="skeleton h-8 w-full" />)}</div>
           ) : sessions.length === 0 ? (
-            <p className="text-[12px] text-[#aaa] px-2 pt-4 text-center">No conversations yet</p>
+            <p className="text-[12px] text-[#63716d] px-2 pt-4 text-center">No conversations yet</p>
           ) : (
             sessions.map(s => (
               <button
@@ -275,20 +277,22 @@ export default function ChatPage() {
       <main className="flex-1 flex flex-col min-w-0 min-h-0">
         {!sessionId ? (
           <div className="flex-1 flex items-center justify-center">
-            <div className="text-center max-w-sm">
-              <div className="w-12 h-12 rounded-xl bg-white border border-[#e5e5e5] shadow-sm flex items-center justify-center mx-auto mb-4">
-                <MessageSquare size={20} className="text-[#ccc]" />
-              </div>
-              <p className="text-[14px] font-medium text-[#525252] mb-1.5">Start a conversation</p>
-              <p className="text-[13px] text-[#999] leading-relaxed">
-                Create a new conversation to start asking questions. The assistant will answer using only your uploaded documents, citing its sources.
+            <div className="text-center max-w-sm px-5">
+              <Bookplate className="w-44 mx-auto text-teal-800 mb-5" />
+              <h1 className="text-2xl font-semibold text-[#103d3b]">Ask your documents</h1>
+              <p className="mt-2 mb-5 text-sm text-gray-600 leading-relaxed">
+                Start a conversation to find answers and check the passages they come from.
               </p>
+              {error && <p role="alert" className="mb-4 text-sm text-red-700">{error}</p>}
+              <button disabled={creatingSess} className="btn-primary" onClick={handleNewSession}>
+                <Plus size={16} /> New conversation
+              </button>
             </div>
           </div>
         ) : (
           <>
             {/* Messages */}
-            <div className="flex-1 overflow-auto custom-scrollbar px-6 py-6">
+            <div className="flex-1 overflow-auto custom-scrollbar px-4 sm:px-6 py-6">
               {loadingMessages ? (
                 <div className="space-y-3">{[1, 2, 3, 4].map(i => <div key={i} className="skeleton h-14 w-3/4" style={{ marginLeft: i % 2 === 0 ? 'auto' : 0 }} />)}</div>
               ) : messages.length === 0 && !streaming ? (
@@ -298,7 +302,7 @@ export default function ChatPage() {
                       <BookOpen size={20} className="text-[#ccc]" />
                     </div>
                     <p className="text-[14px] font-medium text-[#525252] mb-1">Ask a question</p>
-                    <p className="text-[13px] text-[#999]">The assistant will answer strictly from your uploaded documents, citing its sources.</p>
+                    <p className="text-[13px] text-[#63716d]">The assistant will answer strictly from your uploaded documents, citing its sources.</p>
                   </div>
                 </div>
               ) : (
@@ -325,21 +329,21 @@ export default function ChatPage() {
             )}
 
             {/* Input */}
-            <form onSubmit={handleSend} className="px-6 pb-5 pt-2">
+            <form onSubmit={handleSend} className="px-3 sm:px-6 pb-5 pt-2">
               <div className="flex items-center gap-2 bg-white border border-[#d9d9d9] rounded-xl px-4 py-2.5 focus-within:border-[#0f766e] focus-within:shadow-[0_0_0_3px_rgba(15,118,110,0.08)] transition-all">
                 <input
-                  ref={inputRef}
+                  ref={inputRef} aria-label="Your question"
                   type="text"
                   value={input}
                   onChange={e => setInput(e.target.value)}
-                  placeholder={streaming ? 'Waiting for response…' : 'Ask a question about your documents…'}
+                  placeholder={streaming ? 'Waiting for response…' : 'Ask your documents…'}
                   disabled={streaming}
-                  className="flex-1 bg-transparent text-[14px] text-[#1a1a1a] placeholder-[#b0b0b0] outline-none disabled:opacity-50"
+                  className="min-w-0 flex-1 bg-transparent text-base sm:text-sm text-[#1a1a1a] placeholder-[#687671] outline-none disabled:opacity-50"
                 />
                 <button
-                  type="submit"
+                  type="submit" aria-label="Send question"
                   disabled={!input.trim() || streaming}
-                  className="w-8 h-8 flex items-center justify-center bg-[#0f766e] hover:bg-[#115e59] disabled:opacity-25 disabled:hover:bg-[#0f766e] text-white rounded-lg transition-colors shrink-0"
+                  className="w-10 h-10 flex items-center justify-center bg-[#0f766e] hover:bg-[#115e59] disabled:opacity-25 disabled:hover:bg-[#0f766e] text-white rounded-lg transition-colors shrink-0"
                 >
                   {streaming ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
                 </button>

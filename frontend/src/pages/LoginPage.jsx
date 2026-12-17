@@ -1,8 +1,10 @@
+import WorkspaceIntro from '../components/WorkspaceIntro'
+import PasswordField from '../components/PasswordField'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { loginUser } from '../api/auth'
-import { ArrowRight, AlertCircle, Loader2, BookOpen, Check, Lock, Cpu } from 'lucide-react'
+import { ArrowRight, AlertCircle, Loader2, BookOpen } from 'lucide-react'
 
 const hosted = import.meta.env.VITE_DEMO === 'true'
 
@@ -13,6 +15,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const { login } = useAuth()
   const navigate = useNavigate()
+  const { state } = useLocation()
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -33,13 +36,13 @@ export default function LoginPage() {
     <div className="min-h-screen flex w-full bg-[#f7f7f8]">
 
       {/* ── LEFT: Form ── */}
-      <div className="w-full lg:w-[480px] shrink-0 bg-white flex flex-col justify-center px-10 sm:px-14 py-14 border-r border-[#ebebeb]">
+      <div className="w-full lg:w-[480px] shrink-0 bg-white flex flex-col justify-center px-6 sm:px-14 py-9 border-r border-[#ebebeb]">
         <div className="w-full max-w-[340px] mx-auto">
 
           {/* Logomark — simple, restrained */}
-          <div className="mb-12 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#0f766e] flex items-center justify-center">
-              <BookOpen size={18} className="text-white" strokeWidth={2.2} />
+          <div className="mb-9 flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-[#103d3b] flex items-center justify-center">
+              <BookOpen size={18} className="text-[#bfea9f]" strokeWidth={2.2} />
             </div>
             <span className="text-[15px] font-semibold text-[#1a1a1a] tracking-tight">
               Knowledge Assistant
@@ -49,18 +52,19 @@ export default function LoginPage() {
           <h1 className="text-[26px] font-semibold text-[#1a1a1a] tracking-tight leading-tight mb-2">
             Sign in to your account
           </h1>
-          <p className="text-[14px] text-[#737373] leading-relaxed mb-8">
+          <p className="text-[14px] text-[#737373] leading-relaxed mb-5">
             Access your documents and start asking questions.
           </p>
 
+          {state?.registered && !error && <p role="status" className="text-sm mb-4 bg-teal-50 text-teal-900 p-3 rounded-lg">Account created. Sign in to open your workspace.</p>}
           {error && (
-            <div className="flex items-start gap-2.5 bg-[#fef2f2] border border-[#fecaca] text-[#b91c1c] text-[13px] px-3.5 py-3 rounded-lg mb-6">
+            <div role="alert" className="flex items-start gap-2.5 bg-[#fef2f2] border border-[#fecaca] text-[#b91c1c] text-[13px] px-3.5 py-3 rounded-lg mb-6">
               <AlertCircle size={15} className="mt-0.5 shrink-0" />
               <span className="font-medium leading-snug">{error}</span>
             </div>
           )}
 
-          {hosted && <p className="text-xs text-teal-800 mb-5"><a href="/" className="underline">Public handbook</a> · Open beta · Sample files only</p>}
+          {hosted && <p className="text-xs text-teal-800 mb-5"><a href="/" className="underline">Public handbook</a> · Use sample files only</p>}
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <label htmlFor="login-email" className="block text-[13px] font-medium text-[#525252] mb-2">
@@ -68,7 +72,7 @@ export default function LoginPage() {
               </label>
               <input
                 id="login-email"
-                type="email"
+                type="email" autoComplete="username"
                 required
                 value={email}
                 onChange={e => setEmail(e.target.value)}
@@ -80,14 +84,14 @@ export default function LoginPage() {
               <label htmlFor="login-password" className="block text-[13px] font-medium text-[#525252] mb-2">
                 Password
               </label>
-              <input
+              <PasswordField
+                autoComplete="current-password"
+                maxLength={72}
                 id="login-password"
-                type="password"
                 required
                 minLength={8}
                 value={password}
                 onChange={e => setPassword(e.target.value)}
-                className="input-base"
                 placeholder="Enter your password"
               />
             </div>
@@ -107,7 +111,7 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <p className="mt-10 text-[13px] text-[#737373] text-center">
+          <p className="mt-7 text-[13px] text-[#737373] text-center">
             Don't have an account?{' '}
             <Link to="/register" className="text-[#0f766e] font-medium hover:underline">
               Create one
@@ -116,36 +120,7 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* ── RIGHT: Brand context ── */}
-      <div className="hidden lg:flex flex-1 flex-col justify-center px-14 lg:px-20 xl:px-28 relative overflow-hidden bg-[#111111]">
-
-        <div className="relative z-10 max-w-[480px]">
-          <h2 className="text-[38px] xl:text-[44px] font-bold text-white leading-[1.15] tracking-tight mb-4">
-            Your documents,<br/>one conversation away.
-          </h2>
-          <p className="text-[16px] text-[#a3a3a3] leading-relaxed mb-12 max-w-[420px]">
-            Ask questions about a sample document and follow each citation back to its source.
-          </p>
-
-          <div className="space-y-6">
-            {[
-              { icon: Check, title: 'Cited answers', desc: 'Every response references specific passages from your documents.' },
-              { icon: Lock, title: 'Personal workspace', desc: 'Your documents and conversations belong to your account.' },
-              { icon: Cpu, title: hosted ? 'Cloud AI' : 'Local AI', desc: hosted ? 'Cloudflare and Groq process questions and document content.' : 'Powered by local Ollama models.' },
-            ].map(({ icon: Icon, title, desc }) => (
-              <div key={title} className="flex items-start gap-3.5">
-                <div className="mt-0.5 w-7 h-7 rounded-md bg-white/[0.06] border border-white/[0.08] flex items-center justify-center shrink-0">
-                  <Icon size={14} className="text-[#2dd4bf]" />
-                </div>
-                <div>
-                  <h3 className="text-[14px] font-medium text-white mb-0.5">{title}</h3>
-                  <p className="text-[13px] text-[#888] leading-relaxed">{desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+      <WorkspaceIntro />
     </div>
   )
 }
