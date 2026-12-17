@@ -8,6 +8,9 @@ export default function DemoPage() {
   const [active, setActive] = useState(null)
   const [answer, setAnswer] = useState('')
   const [sources, setSources] = useState([])
+  const [question, setQuestion] = useState('')
+  const [consent, setConsent] = useState(false)
+  const [submitted, setSubmitted] = useState('')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -32,13 +35,22 @@ export default function DemoPage() {
   }, [])
 
   async function ask(index) {
+    if (busy) return
+    const custom = index === null
+    if (custom && (!consent || question.trim().length < 3)) return
+    setSubmitted(custom ? question.trim() : '')
     setActive(index)
     setBusy(true)
     setAnswer('')
     setSources([])
     setError('')
     try {
-      const res = await fetch('/api/demo/ask/' + index, { method: 'POST', signal: AbortSignal.timeout(120000) })
+      const options = { method: 'POST', signal: AbortSignal.timeout(120000), redirect: 'error' }
+      if (custom) {
+        options.headers = { 'Content-Type': 'application/json' }
+        options.body = JSON.stringify({ question: question.trim(), consent })
+      }
+      const res = await fetch(custom ? '/api/demo/ask' : '/api/demo/ask/' + index, options)
       if (res.status === 429) {
         setError('The demo limit has been reached. You can still read the handbook below.')
         return
@@ -86,7 +98,7 @@ export default function DemoPage() {
           <span className="border-l border-gray-300 pl-3">Interactive demo</span>
         </div>
         <h1 className="mt-3 text-3xl sm:text-5xl font-semibold tracking-tight">Ask the employee handbook</h1>
-        <p className="mt-3 text-sm sm:text-base text-gray-600">Choose a question and check the answer against the original policy.</p>
+        <p className="mt-3 text-sm sm:text-base text-gray-600">Ask about leave, meals or travel. Check each answer against the original policy.</p>
         <div className="mt-8 grid md:grid-cols-2 gap-5 sm:gap-7">
           <section aria-label="Sample questions">
             <div className="flex justify-between items-center mb-3 text-sm">
@@ -94,6 +106,28 @@ export default function DemoPage() {
               {remaining != null && <span data-remaining={remaining} className="text-xs text-teal-800">{remaining} left this session</span>}
             </div>
             {!library?.ready && !error && <p role="status" className="text-sm text-gray-600">Opening the sample library. The free server can take up to two minutes to wake up.</p>}
+            <form className="mb-5" onSubmit={event => { event.preventDefault(); ask(null) }}>
+              <label className="sr-only" htmlFor="question">Your handbook question</label>
+              <div className="rounded-xl border border-gray-300 bg-white p-3 focus-within:border-teal-600">
+                <textarea id="question" required maxLength={180} rows={2} value={question}
+                  aria-describedby="consent" disabled={busy} placeholder="How much can I spend on meals per day?"
+                  onChange={event => setQuestion(event.target.value.replace(/[\r\n]+/g, ' '))}
+                  className="block w-full resize-none text-sm leading-6 outline-none" />
+                <div className="mt-1 flex items-center justify-between">
+                  <span className="text-xs text-gray-500">{question.length}/180</span>
+                  <button type="submit" disabled={busy || !library?.ready || !consent || question.trim().length < 3 || remaining === 0}
+                    className="flex items-center gap-2 rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-50">
+                    Ask <ArrowUpRight size={16} />
+                  </button>
+                </div>
+              </div>
+              <label id="consent" className="mt-3 flex gap-2 text-xs leading-5 text-gray-600">
+                <input type="checkbox" required checked={consent} onChange={event => setConsent(event.target.checked)}
+                  className="mt-1 shrink-0 self-start accent-teal-700" />
+                I agree to send my question to Cloudflare and Groq. I won’t include personal or confidential information.
+              </label>
+            </form>
+            <h3 className="text-sm font-semibold mb-2">Or try an example</h3>
             <div className="grid gap-2.5">
               {library?.questions.map((question, i) => (
                 <button key={question} disabled={busy || !library.ready} onClick={() => ask(i)}
@@ -110,9 +144,10 @@ export default function DemoPage() {
               <h2 className="font-semibold flex items-center gap-2"><MessageCircle size={18} /> Answer</h2>
               <span className="text-xs text-teal-800 bg-teal-50 px-3 py-1 rounded-full">{busy ? 'Searching…' : status}</span>
             </div>
+            {submitted && <div className="mt-4 text-sm text-gray-600 break-all">{submitted}</div>}
             {error ? <p className="text-sm mt-5" role="alert">{error}</p> :
               <p className={answer ? 'mt-5 font-heading text-2xl font-semibold' : 'mt-6 text-sm text-gray-600'}>
-                {answer || (busy ? <Loader2 className="animate-spin" aria-label="Searching" /> : 'Select a question to see the answer and its supporting text.')}
+                {answer || (busy ? <Loader2 className="animate-spin" aria-label="Searching" /> : 'Type your own question or select an example to see the answer and its source.')}
               </p>}
             {sources.map(source => {
               const index = passages.indexOf(source.chunkText)
@@ -141,7 +176,7 @@ export default function DemoPage() {
               </article>
             })}
           </div>
-          <p className="mt-6 text-xs text-gray-600 leading-relaxed">Northwind Studio is fictional. Cloudflare and Groq may process the sample questions and passages. This demo accepts no personal documents.</p>
+          <p className="mt-6 text-xs text-gray-600 leading-relaxed">Northwind Studio is fictional. Cloudflare and Groq may process questions and passages. This app does not save guest chat history. This demo accepts no personal documents.</p>
         </section>
       </div>
     </main>

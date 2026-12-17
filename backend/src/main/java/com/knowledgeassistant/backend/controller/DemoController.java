@@ -20,7 +20,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 
-/** Public sample library. Callers cannot supply text, document IDs or owner IDs. */
+/** Public questions can only query the fixed sample owner. */
 @RestController
 @RequestMapping("/api/demo")
 @ConditionalOnProperty(name = "demo.enabled", havingValue = "true")
@@ -107,8 +107,25 @@ public class DemoController {
     }
 
     @PostMapping(value="/ask/{index}", produces=MediaType.TEXT_EVENT_STREAM_VALUE)
-    public synchronized SseEmitter ask(@PathVariable int index, HttpSession session) {
+    public SseEmitter ask(@PathVariable int index, HttpSession session) {
         if (index < 0 || index >= QUESTIONS.size()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return reserveAndAsk(QUESTIONS.get(index), session);
+    }
+
+    public record SampleQuestion(String question, boolean consent) {}
+
+    @PostMapping(value="/ask", consumes=MediaType.APPLICATION_JSON_VALUE,
+            produces=MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter askCustom(@RequestBody SampleQuestion request, HttpSession session) {
+        String text = request.question();
+        if (!request.consent() || text == null || text.isBlank() || text.length() > 180
+                || text.strip().length() < 3 || text.chars().anyMatch(Character::isISOControl)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid sample question or missing consent");
+        }
+        return reserveAndAsk(text.strip(), session);
+    }
+
+    private synchronized SseEmitter reserveAndAsk(String question, HttpSession session) {
         if (!ready()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
         Integer used = (Integer) session.getAttribute("asked");
         if (used == null) used = 0;
@@ -121,6 +138,6 @@ public class DemoController {
                 """);
         if (reserved == 0) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
         session.setAttribute("asked", used + 1);
-        return chat.streamSample(OWNER, QUESTIONS.get(index));
+        return chat.streamSample(OWNER, question);
     }
 }

@@ -13,22 +13,37 @@ for (const path of ['/api/documents', '/api/auth/login', '/internal/query', '/ap
 }
 console.log('PASS private API routes excluded')
 
+const noConsent = await fetch(base + '/api/demo/ask', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ question: 'What is the meal allowance?', consent: false }),
+})
+assert.equal(noConsent.status, 400)
+console.log('PASS missing consent rejected')
+
 async function checkSession(browser, questions) {
   const context = await browser.createBrowserContext()
   try {
     const page = await context.newPage()
     await page.setViewport({ width: 390, height: 844 })
     await page.goto(base, { waitUntil: 'domcontentloaded' })
-    await page.waitForSelector('button:enabled', { timeout: 75000 })
+    await page.waitForSelector('button[aria-pressed]:enabled', { timeout: 75000 })
     for (const [position, index] of questions.entries()) {
+      const custom = index === 1
+      if (custom) {
+        await page.type('#question', 'How much can I claim for meals per day?')
+        assert.ok(await page.$eval('button[type=submit]', el => el.disabled))
+        await page.click('input[type=checkbox]')
+      }
       const start = performance.now()
-      const pending = page.waitForResponse(r => r.url() === base + '/api/demo/ask/' + index, { timeout: 90000 })
-      await (await page.$$('button'))[index].click()
+      const endpoint = base + '/api/demo/ask' + (custom ? '' : '/' + index)
+      const pending = page.waitForResponse(r => r.url() === endpoint, { timeout: 90000 })
+      if (custom) await page.click('button[type=submit]')
+      else await (await page.$$('button[aria-pressed]'))[index].click()
       const response = await pending
       const limited = position === 3
       assert.equal(response.status(), limited ? 429 : 200)
       if (!limited) assert.match(response.headers()['content-type'], /^text\/event-stream/)
-      await page.waitForSelector('button[aria-pressed="true"]:enabled', { timeout: 90000 })
+      await page.waitForSelector(custom ? 'button[type=submit]:enabled' : 'button[aria-pressed="true"]:enabled', { timeout: 90000 })
       const result = await page.$eval('[aria-live]', panel => ({
         answer: panel.querySelector('p').innerText.trim(),
         sources: Array.from(panel.querySelectorAll('blockquote'), quote => ({

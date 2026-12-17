@@ -8,8 +8,12 @@
         Referrer-Policy no-referrer
         X-Frame-Options DENY
     }
-    @demo path /api/demo /api/demo/ask/* /api/health
+    @demo path /api/demo /api/demo/ask /api/demo/ask/* /api/health
     handle @demo {
+        request_body {
+            max_size 2KB
+        }
+        header Cache-Control "no-store"
         reverse_proxy 127.0.0.1:8080 {
             flush_interval -1
             header_up -Authorization

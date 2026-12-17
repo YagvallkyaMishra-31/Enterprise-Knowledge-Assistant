@@ -48,6 +48,36 @@ class DemoControllerTest {
     }
 
     @Test
+    void invalidCustomQuestionsNeverSpendQuota() {
+        var session = new MockHttpSession();
+        for (String value : new String[]{null, "  ", "ab", "a".repeat(181), "hello\nworld"}) {
+            var request = new DemoController.SampleQuestion(value, true);
+            var error = assertThrows(ResponseStatusException.class, () -> controller.askCustom(request, session));
+            assertEquals(400, error.getStatusCode().value());
+        }
+        var denied = new DemoController.SampleQuestion("How much leave?", false);
+        assertThrows(ResponseStatusException.class, () -> controller.askCustom(denied, session));
+        verifyNoInteractions(db, chat);
+    }
+
+    @Test
+    void customAndPresetQuestionsShareSessionAndOwner() {
+        indexed(true);
+        when(db.update(contains("demo_usage"))).thenReturn(1);
+        when(chat.streamSample(any(), anyString())).thenAnswer(invocation -> new SseEmitter());
+        var session = new MockHttpSession();
+        var request = new DemoController.SampleQuestion("  Who approves travel?  ", true);
+        controller.askCustom(request, session);
+        verify(chat).streamSample(UUID.fromString("80a4045b-4616-469e-8b8c-bdfc59b39724"),
+                "Who approves travel?");
+        assertEquals(200, ask(0, session));
+        assertEquals(200, ask(1, session));
+        var error = assertThrows(ResponseStatusException.class, () -> controller.askCustom(request, session));
+        assertEquals(429, error.getStatusCode().value());
+        verify(db, times(3)).update(contains("demo_usage"));
+    }
+
+    @Test
     void invalidQuestionsNeverTouchStorageOrInference() {
         var session = new MockHttpSession();
         assertEquals(404, ask(-1, session));

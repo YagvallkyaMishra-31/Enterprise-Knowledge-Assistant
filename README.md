@@ -7,7 +7,7 @@ Run the full document assistant locally with Ollama or try a hosted example usin
 
 ## [Open the public demo](https://enterprise-knowledge-assistant-ylhe.onrender.com)
 
-Choose up to three preset questions per session. Try the paid leave question to check the citation, then ask about France to see how the assistant handles a missing fact. The free instance may take over a minute to wake. Reload once if the sample library is still preparing.
+Type a question about the fictional handbook or choose an example. Both share three questions per session. Typed questions require consent to cloud processing. Never enter private information. Try the paid leave question to check the citation, then ask about France to see how the assistant handles a missing fact. The free instance may take over a minute to wake. Reload once if the sample library is still preparing.
 
 The demo uses Render, Neon, Groq and Cloudflare Workers AI. It accepts no personal documents. The full application keeps uploads and unrestricted chat local by default.
 
