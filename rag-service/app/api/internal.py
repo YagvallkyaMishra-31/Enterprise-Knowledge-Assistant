@@ -8,7 +8,7 @@ import json
 
 from app.core.config import settings
 from app.services.document_processor import process_document
-from app.services.rag_query_service import execute_rag_query
+from app.services.rag_query_service import execute_rag_query, format_sources
 from app.core.retrieval import retrieve_chunks
 from app.core.generation import generate_answer_stream
 
@@ -103,17 +103,7 @@ def handle_query_stream(
                 max_distance=settings.RAG_MAX_DISTANCE
             )
             
-            formatted_sources = []
-            for c in chunks:
-                formatted_sources.append({
-                    "documentId": c["documentId"],
-                    "filename": c["filename"],
-                    "chunkIndex": c["chunkIndex"],
-                    "pageNumber": c["pageNumber"],
-                    "distance": c["distance"]
-                })
-                
-            yield json.dumps({"type": "sources", "sources": formatted_sources}) + "\n"
+            yield json.dumps({"type": "sources", "sources": format_sources(chunks)}) + "\n"
             
             for token_line in generate_answer_stream(request.question, chunks):
                 yield token_line

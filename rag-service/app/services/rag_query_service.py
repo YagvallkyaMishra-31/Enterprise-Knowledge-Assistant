@@ -9,6 +9,23 @@ from app.core.generation import generate_answer
 
 logger = logging.getLogger(__name__)
 
+
+def format_sources(chunks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Expose only citation fields and a bounded excerpt in both chat APIs."""
+    sources = []
+    for chunk in chunks:
+        text = chunk["chunkText"]
+        sources.append({
+            "documentId": chunk["documentId"],
+            "filename": chunk["filename"],
+            "chunkIndex": chunk["chunkIndex"],
+            "pageNumber": chunk["pageNumber"],
+            "distance": chunk["distance"],
+            "chunkText": text[:150] + ("…" if len(text) > 150 else ""),
+        })
+    return sources
+
+
 def execute_rag_query(user_id: str, question: str) -> Dict[str, Any]:
     """
     Orchestrates the retrieval and generation steps to answer a user's question.
@@ -40,20 +57,8 @@ def execute_rag_query(user_id: str, question: str) -> Dict[str, Any]:
     # 2. Generate answer
     answer = generate_answer(question=question, context_chunks=chunks)
     
-    # 3. Assemble response
-    # We only return specific fields for sources
-    formatted_sources = []
-    for c in chunks:
-        formatted_sources.append({
-            "documentId": c["documentId"],
-            "filename": c["filename"],
-            "chunkIndex": c["chunkIndex"],
-            "pageNumber": c["pageNumber"],
-            "distance": c["distance"]
-        })
-        
     return {
         "answer": answer,
         "hasContext": has_context,
-        "sources": formatted_sources
+        "sources": format_sources(chunks)
     }
