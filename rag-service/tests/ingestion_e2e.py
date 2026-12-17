@@ -83,3 +83,30 @@ if __name__ == "__main__":
         assert cur.fetchone()[0] == 2
     print("PASS stale retry 202 -> READY, exactly 2 chunks")
     conn.close()
+
+    # Use independent owners, including a second copy of the same file. Only
+    # the first owner's document ID may appear in the stored citations.
+    with httpx.Client(base_url="http://backend:8080/api/") as guest:
+        assert guest.get("chat/sessions").status_code == 401
+        assert guest.get("documents", headers={"Authorization": "Bearer invalid"}).status_code == 401
+    assert other.get("documents/" + key).status_code == 404
+    session = api.post("chat/sessions", json={"title": "Private test"}).raise_for_status().json()
+    path = "chat/sessions/" + session["id"]
+    question = {"question": "When does Juniper launch?"}
+    assert other.get(path + "/messages").status_code == 404
+    assert other.post(path + "/ask", json=question).status_code == 404
+    assert other.get("chat/sessions").raise_for_status().json() == []
+    assert api.get(path + "/messages").raise_for_status().json() == []
+    print("PASS missing/invalid authentication 401, cross-owner documents and chat 404")
+    response = api.post(path + "/ask", json=question, timeout=120).raise_for_status()
+    assert "event:done" in response.text and "event:error" not in response.text
+    messages = api.get(path + "/messages").raise_for_status().json()
+    assert len(messages) == 1
+    assert "may" in messages[0]["answer"].lower(), messages
+    sources = messages[0]["sources"]
+    assert sources and all(source["documentId"] == key for source in sources), sources
+    assert any(source["pageNumber"] == 3 for source in sources)
+    assert other.get(path + "/messages").status_code == 404
+    print("PASS authenticated stream saved once, own document only, page 3 cited")
+    api.close()
+    other.close()

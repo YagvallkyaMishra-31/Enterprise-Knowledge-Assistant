@@ -7,11 +7,6 @@ import {
   Loader2, BookOpen, ShieldAlert, ChevronRight
 } from 'lucide-react'
 
-function formatTime(iso) {
-  if (!iso) return ''
-  return new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-}
-
 /* Format session title: strip ugly ISO timestamps into something human */
 function formatSessionTitle(title) {
   if (!title) return 'Untitled'
@@ -182,8 +177,7 @@ export default function ChatPage() {
         } else if (event === 'done') {
           break
         } else if (event === 'error') {
-          setError(data.message || 'An error occurred during generation.')
-          break
+          throw new Error(data.message || 'An error occurred during generation.')
         }
       }
 

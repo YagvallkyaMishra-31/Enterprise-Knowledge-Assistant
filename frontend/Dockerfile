@@ -1,8 +1,8 @@
 # Stage 1: Build
-FROM node:22-alpine AS build
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci
+RUN PUPPETEER_SKIP_DOWNLOAD=true npm ci --no-audit
 COPY . .
 RUN npm run build
 

@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -151,58 +152,60 @@ public class ChatServiceImpl implements ChatService {
         // Use synchronous httpClient.send (NOT sendAsync) so this thread
         // stays alive for the entire duration of the streaming response.
         CompletableFuture.runAsync(() -> {
-            StringBuilder fullAnswer = new StringBuilder();
-            StringBuilder sourcesJson = new StringBuilder();
-            
             try {
-                HttpResponse<java.util.stream.Stream<String>> response =
-                        httpClient.send(request, HttpResponse.BodyHandlers.ofLines());
-
-                if (response.statusCode() != 200) {
-                    log.error("rag-service returned HTTP {}", response.statusCode());
-                    sendErrorEvent(emitter, "RAG service returned HTTP " + response.statusCode());
-                    emitter.completeWithError(new RuntimeException("Downstream HTTP error"));
-                    return;
-                }
-
-                // Process streaming lines — this blocks until the rag-service
-                // stream closes, which is exactly what we want.
-                response.body().forEach(line -> {
-                    if (line == null || line.isBlank()) return;
-                    try {
-                        JsonNode node = objectMapper.readTree(line);
-                        String type = node.path("type").asText();
-                        
-                        if ("sources".equals(type)) {
-                            JsonNode sourcesNode = node.path("sources");
-                            sourcesJson.append(sourcesNode.toString());
-                            emitter.send(SseEmitter.event().name("sources").data(line));
-                        } else if ("token".equals(type)) {
-                            String text = node.path("text").asText();
-                            fullAnswer.append(text);
-                            emitter.send(SseEmitter.event().name("token").data(line));
-                        } else if ("done".equals(type)) {
-                            // Save history before completing
-                            if (session != null) saveQaPair(session, question, fullAnswer.toString(), sourcesJson.toString());
-                            emitter.send(SseEmitter.event().name("done").data(line));
-                            emitter.complete();
-                        } else if ("error".equals(type)) {
-                            String msg = node.path("message").asText();
-                            sendErrorEvent(emitter, msg);
-                            emitter.completeWithError(new RuntimeException("LLM Error: " + msg));
-                        }
-                    } catch (Exception e) {
-                        log.error("Error processing stream line", e);
+                var response = httpClient.send(request, HttpResponse.BodyHandlers.ofLines());
+                try (var lines = response.body()) {
+                    if (response.statusCode() != 200) {
+                        throw new IOException("RAG HTTP " + response.statusCode());
                     }
-                });
+                    relay(lines::iterator, emitter, session, question);
+                }
             } catch (Exception ex) {
-                log.error("HTTP request to rag-service failed", ex);
-                sendErrorEvent(emitter, "Unable to reach the answer service.");
-                emitter.completeWithError(ex);
+                if (ex instanceof InterruptedException) Thread.currentThread().interrupt();
+                // Provider errors or malformed JSON may include private document text.
+                log.warn("Answer stream failed ({})", ex.getClass().getSimpleName());
+                sendErrorEvent(emitter, "The answer could not be completed. Please try again.");
+                emitter.complete();
             }
         });
 
         return emitter;
+    }
+
+    // FastAPI emits one sources event, one or more tokens, then done.
+    void relay(Iterable<String> lines, SseEmitter emitter, ChatSession session, String question)
+            throws IOException {
+        StringBuilder answer = new StringBuilder();
+        String sources = null;
+        for (String line : lines) {
+            if (line.isBlank()) continue;
+            JsonNode node = objectMapper.readTree(line);
+            String type = node.path("type").asText();
+            switch (type) {
+                case "sources" -> {
+                    if (sources != null || !node.path("sources").isArray()) {
+                        throw new IOException("Invalid source event");
+                    }
+                    sources = node.get("sources").toString();
+                }
+                case "token" -> {
+                    if (sources == null || !node.path("text").isTextual()) {
+                        throw new IOException("Invalid token event");
+                    }
+                    answer.append(node.get("text").asText());
+                }
+                case "done" -> {
+                    if (answer.toString().isBlank()) throw new IOException("Missing answer");
+                    if (session != null) saveQaPair(session, question, answer.toString(), sources);
+                    emitter.send(SseEmitter.event().name(type).data(line));
+                    emitter.complete();
+                    return;
+                }
+                default -> throw new IOException("Unexpected event or upstream error");
+            }
+            emitter.send(SseEmitter.event().name(type).data(line));
+        }
+        throw new IOException("Incomplete answer stream");
     }
 
     private synchronized void enforceRateLimit(UUID userId) {
