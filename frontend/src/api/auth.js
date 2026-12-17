@@ -35,3 +35,14 @@ export async function registerUser(email, password, fullName) {
   }
   return res.json()
 }
+
+export async function revokeSession(refreshToken) {
+  const response = await fetch(BASE + '/logout', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refreshToken }),
+    keepalive: true,
+    redirect: 'error',
+  })
+  if (!response.ok) throw new Error('Logout failed')
+}

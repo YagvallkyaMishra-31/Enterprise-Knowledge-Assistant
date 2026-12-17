@@ -18,7 +18,7 @@ export default function LoginPage() {
     setLoading(true)
     try {
       const data = await loginUser(email, password)
-      login(data.accessToken, { email })
+      login(data, { email })
       navigate('/documents')
     } catch (err) {
       setError(err.message)

@@ -17,3 +17,22 @@ The public service only accepts four sample questions. The private stack uses lo
 Use the [setup guide](CLOUD_SETUP.md) to run the browser checks. Wait at least one minute between runs. Record the live Render revision separately from the workflow revision because deployments are manual.
 
 The idle check runs outside the developer laptop. It cannot establish the laptop's physical power state. One observed recovery time does not establish a latency percentile. The three factual checks and one refusal do not measure general retrieval quality. Keep the hosted threshold provisional pending a held-out evaluation.
+
+## Retrieval probes and session rotation
+
+On 17 December 2026 the hosted service at baa7d3d and the local Docker candidate with migration V5 both passed three factual checks with exact source text and one refusal without sources. Run `node frontend/tests/retrieval.mjs` against the local sample or append `--hosted` for Render. Each invocation consumes four accepted questions. Use a fresh minute for each run against the same server.
+
+| Question | Local Nomic distance | Hosted BGE distance | Local completion (ms) | Hosted completion (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Paid leave | 0.1983 | 0.2389 | 312 | 1507 |
+| Meal allowance | 0.1742 | 0.1520 | 303 | 1115 |
+| Travel approval | 0.1743 | 0.1867 | 245 | 922 |
+| Unrelated question | No citation | No citation | 41 | 408 |
+
+Each cell records one request. Distances belong to different embedding spaces. A refusal hides the candidate distances, so these results cannot establish the best cutoff or a general hallucination rate. Keep the threshold provisional at 0.40 pending an independent labeled evaluation.
+
+### Private deployment upgrade
+
+Before upgrading a private database, take a tested backup and stop old token writers. Flyway V5 converts existing refresh tokens to SHA-256 digests and requires digest format on future writes. Existing clients still present their original tokens. A disposable PostgreSQL 16 upgrade from V4 retained the matching digest and expiry of the synthetic legacy token. Older application versions cannot write to the migrated token table. Roll forward with a compatible build or restore the matching backup in a controlled maintenance window.
+
+The browser keeps credentials in memory and clears the session at access-token expiry. Logout requests server-side refresh revocation. If the network is unavailable, local sign-out still occurs but revocation is unconfirmed. Issued access tokens remain valid until expiration. No private login or upload routes are enabled on the public service.

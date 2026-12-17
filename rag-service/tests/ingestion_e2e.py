@@ -1,4 +1,7 @@
 """Run on a disposable Compose stack with python - < tests/ingestion_e2e.py."""
+import hashlib
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 import io
 import secrets
 import time
@@ -34,6 +37,48 @@ def account():
     return api
 
 
+def check_rotation():
+    with httpx.Client(base_url="http://backend:8080/api/", timeout=30) as client:
+        user = dict(email=secrets.token_hex(10) + "@example.com",
+                    password=secrets.token_hex(16), fullName="Rotation")
+        token = client.post("auth/register", json=user).raise_for_status().json()["refreshToken"]
+        conn = get_db_connection()
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute("SELECT token FROM refresh_tokens JOIN users ON users.id=user_id WHERE email=%s",
+                            (user["email"],))
+                assert cur.fetchall() == [(hashlib.sha256(token.encode()).hexdigest(),)]
+            barrier = Barrier(2)
+
+            def rotate(_):
+                barrier.wait(timeout=10)
+                return client.post("auth/refresh", json={"refreshToken": token})
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                responses = list(pool.map(rotate, range(2)))
+            assert sorted(r.status_code for r in responses) == [200, 401]
+            replacement = next(r.json()["refreshToken"] for r in responses if r.status_code == 200)
+            assert replacement != token
+            assert client.post("auth/refresh", json={"refreshToken": token}).status_code == 401
+            digest = hashlib.sha256(replacement.encode()).hexdigest()
+            with conn, conn.cursor() as cur:
+                cur.execute("UPDATE refresh_tokens SET expiry_date=now() WHERE token=%s", (digest,))
+                assert cur.rowcount == 1
+            assert client.post("auth/refresh", json={"refreshToken": replacement}).status_code == 401
+            with conn, conn.cursor() as cur:
+                cur.execute("SELECT count(*) FROM refresh_tokens WHERE token=%s", (digest,))
+                assert cur.fetchone()[0] == 0
+            login = client.post("auth/login", json={"email": user["email"], "password": user["password"]})
+            payload = {"refreshToken": login.raise_for_status().json()["refreshToken"]}
+            for _ in range(2):
+                assert client.post("auth/logout", json=payload).status_code == 204
+            assert client.post("auth/refresh", json=payload).status_code == 401
+            print("PASS logout 204, repeated logout 204, revoked refresh 401")
+        finally:
+            conn.close()
+    print("PASS stored digest, concurrent refresh 200/401, replay 401, expiry and cleanup")
+
+
 def wait(api, key):
     for _ in range(120):
         doc = api.get("documents/" + key).raise_for_status().json()
@@ -51,6 +96,7 @@ def upload(api, name, data, expected=201):
 
 
 if __name__ == "__main__":
+    check_rotation()
     api, other = account(), account()
     upload(api, "empty.txt", b"", 400)
     print("PASS empty file 400")
