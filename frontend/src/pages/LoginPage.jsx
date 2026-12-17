@@ -60,7 +60,7 @@ export default function LoginPage() {
             </div>
           )}
 
-          {hosted && <p className="text-xs text-teal-800 mb-5"><a href="/" className="underline">Public handbook</a> · Invitation-only beta · Sample files only</p>}
+          {hosted && <p className="text-xs text-teal-800 mb-5"><a href="/" className="underline">Public handbook</a> · Open beta · Sample files only</p>}
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <label htmlFor="login-email" className="block text-[13px] font-medium text-[#525252] mb-2">

@@ -1,6 +1,5 @@
 // Run with a disposable account only. Never log invitations, credentials or tokens.
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import puppeteer from 'puppeteer'
 import { parseSSEStream } from '../src/api/chat.js'
 
@@ -22,21 +21,23 @@ async function api(path, method = 'GET', body) {
   }
   return fetch(base + path, { method, body, headers, redirect: 'error', signal: AbortSignal.timeout(120000) })
 }
-assert.equal((await api('/auth/register', 'POST', user)).status, disabled ? 404 : 403)
-console.log('PASS registration closed without an invitation')
-if (disabled) process.exit(0)
+assert.equal((await api('/auth/register', 'POST', user)).status, disabled ? 404 : 400)
+if (disabled) {
+  console.log('PASS workspace disabled')
+  process.exit(0)
+}
 assert.equal((await api('/documents')).status, 401)
-const invitation = (await readFile(new URL('../../.workspace-private/invitation.txt', import.meta.url), 'utf8')).trim()
-assert.equal((await api('/auth/register', 'POST', { ...user, invitation })).status, 400)
 console.log('PASS consent required and anonymous documents blocked')
 
 const browser = await puppeteer.launch({ headless: true })
 try {
   const page = await browser.newPage()
+  await page.setViewport({ width: 390, height: 844 })
   await page.goto(site + '/workspace/register', { waitUntil: 'domcontentloaded' })
-  await page.waitForSelector('#invitation')
+  await page.waitForSelector('#consent')
+  assert.equal(await page.$('#invitation'), null)
   for (const [field, value] of Object.entries({
-    'reg-name': user.fullName, 'reg-email': email, 'reg-password': password, invitation,
+    'reg-name': user.fullName, 'reg-email': email, 'reg-password': password,
   })) await page.type('#' + field, value)
   await page.click('#consent')
   const registration = page.waitForResponse(r => r.url() === base + '/auth/register')
@@ -54,7 +55,13 @@ try {
   assert.equal(signedIn.status(), 200)
   token = (await signedIn.json()).accessToken
   await page.waitForSelector('input[type=file]')
-  console.log('PASS browser registration, login and workspace')
+  const menu = '[aria-controls="workspace-menu"]'
+  await page.click(menu)
+  await page.waitForSelector('#workspace-menu', { visible: true })
+  await page.click(menu)
+  await page.waitForSelector('#workspace-menu', { hidden: true })
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  console.log('PASS mobile registration without a code, login and workspace menu')
   const form = new FormData()
   form.append('file', new Blob(['Northwind Studio employees receive 24 days of paid leave each year.']), 'sample.txt')
   const upload = await api('/documents', 'POST', form)

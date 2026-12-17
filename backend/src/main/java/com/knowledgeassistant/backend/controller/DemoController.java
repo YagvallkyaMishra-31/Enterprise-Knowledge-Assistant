@@ -95,8 +95,8 @@ public class DemoController {
                 """, Boolean.class, OWNER, "policy-" + i, POLICIES.get(i), model));
     }
 
-    @Value("${workspace.invite.hash:}")
-    private String inviteHash = "";
+    @Value("${app.upload.database:false}")
+    private boolean workspaceEnabled;
 
     private static final int SESSION_LIMIT = 3;
 
@@ -106,7 +106,7 @@ public class DemoController {
     @GetMapping
     public Library library(@SessionAttribute(name = "asked", required = false) Integer asked) {
         return new Library(QUESTIONS, String.join("\n", POLICIES), ready(), TITLES,
-                Math.max(0, SESSION_LIMIT - (asked == null ? 0 : asked)), inviteHash.matches("[a-f0-9]{64}"));
+                Math.max(0, SESSION_LIMIT - (asked == null ? 0 : asked)), workspaceEnabled);
     }
 
     @PostMapping(value="/ask/{index}", produces=MediaType.TEXT_EVENT_STREAM_VALUE)

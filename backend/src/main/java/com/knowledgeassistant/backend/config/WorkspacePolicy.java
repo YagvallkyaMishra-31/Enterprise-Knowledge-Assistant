@@ -17,20 +17,16 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.HexFormat;
-
 /** Extra limits for the hosted pilot. Spring Security still checks every private request. */
 @Configuration
 @ConditionalOnProperty(name = "demo.enabled", havingValue = "true")
 public class WorkspacePolicy implements WebMvcConfigurer, HandlerInterceptor {
     private final JdbcTemplate db;
-    private final String inviteHash;
+    private final boolean enabled;
 
-    public WorkspacePolicy(JdbcTemplate db, @Value("${workspace.invite.hash:}") String inviteHash) {
+    public WorkspacePolicy(JdbcTemplate db, @Value("${app.upload.database:false}") boolean enabled) {
         this.db = db;
-        this.inviteHash = inviteHash;
+        this.enabled = enabled;
     }
 
     @Override
@@ -42,7 +38,7 @@ public class WorkspacePolicy implements WebMvcConfigurer, HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
             throws Exception {
-        if (!inviteHash.matches("[a-f0-9]{64}")) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (!enabled) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         if (!(handler instanceof HandlerMethod method) || !"POST".equals(request.getMethod())) return true;
         if (method.getBeanType() == AuthController.class) {
             if (!"logout".equals(method.getMethod().getName())) reserve("auth", "minute", 15);
@@ -57,15 +53,7 @@ public class WorkspacePolicy implements WebMvcConfigurer, HandlerInterceptor {
         return true;
     }
 
-    public void checkInvitation(String code, boolean consent) {
-        try {
-            if (code == null || !MessageDigest.isEqual(HexFormat.of().parseHex(inviteHash),
-                    MessageDigest.getInstance("SHA-256").digest(code.getBytes(StandardCharsets.UTF_8)))) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Valid invitation required");
-            }
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+    public void checkRegistration(boolean consent) {
         if (!consent) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cloud processing consent required");
         reserve("signup", "day", 10);
     }

@@ -6,7 +6,6 @@ import { ArrowRight, AlertCircle, Loader2, BookOpen, Check, Lock, Cpu } from 'lu
 const hosted = import.meta.env.VITE_DEMO === 'true'
 
 export default function RegisterPage() {
-  const [invitation, setInvitation] = useState('')
   const [consent, setConsent] = useState(false)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -20,7 +19,7 @@ export default function RegisterPage() {
     setError(null)
     setLoading(true)
     try {
-      await registerUser(email, password, name, invitation, consent)
+      await registerUser(email, password, name, consent)
       navigate('/login')
     } catch (err) {
       setError(err.message)
@@ -60,7 +59,7 @@ export default function RegisterPage() {
             </div>
           )}
 
-          {hosted && <p className="text-xs text-teal-800 mb-5"><a href="/" className="underline">Public handbook</a> · Invitation-only beta · Sample files only</p>}
+          {hosted && <p className="text-xs text-teal-800 mb-5"><a href="/" className="underline">Public handbook</a> · Open beta · Sample files only</p>}
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <label htmlFor="reg-name" className="block text-[13px] font-medium text-[#525252] mb-2">
@@ -106,9 +105,6 @@ export default function RegisterPage() {
               />
             </div>
             {hosted && <>
-              <label className="block text-sm">Invitation code
-                <input id="invitation" required autoComplete="off" type="password" className="block border p-2 rounded-lg w-full mt-1" value={invitation} onChange={e => setInvitation(e.target.value.trim())} />
-              </label>
               <label className="block text-xs leading-5 text-gray-600">
                 <input id="consent" required type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /> I agree to processing by Render, Neon, Cloudflare and Groq. I will use non-sensitive sample files only. Documents and cited answers expire after seven days. Account and other chat data remain until account deletion. Provider retention may differ.
               </label>

@@ -38,6 +38,7 @@ function formatDate(iso) {
 }
 
 export default function DocumentsPage() {
+  const [menuOpen, setMenuOpen] = useState(false)
   const { token, logout } = useAuth()
   const navigate = useNavigate()
   const [docs, setDocs] = useState([])
@@ -132,9 +133,13 @@ export default function DocumentsPage() {
   }
 
   return (
-    <div className="h-screen flex bg-[#fbfbfb]">
+    <div className="h-dvh flex flex-col md:flex-row bg-[#fbfbfb]">
       {/* ── Sidebar ── */}
-      <aside className="w-[260px] shrink-0 bg-white border-r border-[#e5e5e5] flex flex-col">
+      <button type="button" className="md:hidden bg-white border-b px-4 py-3 text-left text-sm font-semibold text-teal-800"
+        aria-expanded={menuOpen} aria-controls="workspace-menu" onClick={() => setMenuOpen(open => !open)}>
+        {menuOpen ? 'Close menu' : '☰  Workspace menu'}
+      </button>
+      <aside id="workspace-menu" className={`${menuOpen ? 'flex' : 'hidden'} md:flex w-full md:w-[260px] max-h-[65dvh] md:max-h-none overflow-y-auto shrink-0 bg-white border-r border-[#e5e5e5] flex-col`}>
         {/* Sidebar header */}
         <div className="h-[52px] shrink-0 flex items-center gap-2.5 px-4 border-b border-[#e5e5e5]">
           <div className="w-7 h-7 rounded-md bg-[#0f766e] flex items-center justify-center">
@@ -176,13 +181,13 @@ export default function DocumentsPage() {
       </aside>
 
       {/* ── Main ── */}
-      <main className="flex-1 overflow-auto p-8">
+      <main className="flex-1 min-w-0 overflow-auto p-4 md:p-8">
         <div className="max-w-4xl mx-auto">
           {import.meta.env.VITE_DEMO === 'true' && <p className="rounded-lg bg-teal-50 text-teal-900 p-4 text-sm mb-5">
             Beta · Use non-sensitive samples only. Up to 5 files, 1 MiB and 20 PDF pages per file. Documents expire after seven days. Deleting a file also removes answers citing it. Cloudflare and Groq may process document content and questions.
           </p>}
           {/* Page header */}
-          <div className="flex items-end justify-between mb-6">
+          <div className="flex flex-wrap gap-3 items-end justify-between mb-6">
             <div>
               <h2 className="text-[20px] font-semibold text-[#1a1a1a] tracking-tight">Documents</h2>
               <p className="text-[13px] text-[#737373] mt-1">Upload text or PDF files to build your searchable knowledge base.</p>
@@ -202,7 +207,7 @@ export default function DocumentsPage() {
           )}
 
           {/* Content card */}
-          <div className="bg-white rounded-xl border border-[#e5e5e5] overflow-hidden">
+          <div className="bg-white rounded-xl border border-[#e5e5e5] overflow-x-auto">
             {loading ? (
               <div className="p-6 space-y-3">
                 {[1, 2, 3].map(i => <div key={i} className="skeleton h-10 w-full" />)}

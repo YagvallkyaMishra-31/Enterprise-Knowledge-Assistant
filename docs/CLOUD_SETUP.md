@@ -53,7 +53,7 @@ This stops the trial without deleting volumes. The ordinary root Compose stack r
 | CORS_ALLOWED_ORIGINS | Exact HTTPS origin of the service, no trailing slash |
 | RAG_MAX_DISTANCE | Provisional 0.40 until calibrated against BGE |
 
-The host supplies PORT. The supervisor generates ephemeral internal and JWT secrets and passes provider credentials only to FastAPI. Never prefix credentials with VITE_. Leave WORKSPACE_INVITE_HASH unset for a handbook-only deployment. Caddy routes the optional beta through /workspace/api. Spring and FastAPI listen on loopback. The sample index is rebuilt from the bundled policy text if absent. The public database must contain only synthetic data.
+The host supplies PORT. The supervisor generates ephemeral internal and JWT secrets and passes provider credentials only to FastAPI. Never prefix credentials with VITE_. Leave WORKSPACE_ENABLED unset for a handbook-only deployment. Caddy routes the optional beta through /workspace/api. Spring and FastAPI listen on loopback. The sample index is rebuilt from the bundled policy text if absent. The public database must contain only synthetic data.
 
 ## Acceptance and rollback
 
@@ -63,10 +63,10 @@ The host supplies PORT. The supervisor generates ephemeral internal and JWT secr
 - Test missing keys, HTTP 429, malformed output, cold starts, concurrent visitors and database reconnection. Verify no guest Q&A rows. Record actual numbers before making availability claims. This demo uses top K 1 for short policies. The hosted workspace shares top K 1. Local private uploads default to top K 5. Existing Phase 12 RAGAS scores apply to Ollama only. Never compare BGE against stored Nomic vectors. Use an isolated reindexed corpus and separate results for the hosted benchmark.
 - On failure suspend the service. Revoke exposed credentials immediately, replace them in the dashboard, review usage and redeploy only the last reviewed demo image. Keep the database separate. Disable public traffic during a schema rollback and test restoration on a separate copy first. Do not run the personal application as a substitute.
 
-## Invitation-only workspace
+## Open beta workspace
 
-Use trusted testers and synthetic data only. Generate a random 32-byte invitation in a password manager. Set WORKSPACE_INVITE_HASH on Render to the lowercase SHA-256 hex digest of the invitation text without a trailing newline. Redeploy, then visit /workspace/register. Keep the original code private. Rotating the digest limits new registrations. Removing it and redeploying closes the workspace, including access for existing users. Delete test accounts before disabling it.
+Set WORKSPACE_ENABLED=true on Render to allow public registration. Redeploy and visit /workspace/register. No invitation is required. Users must consent to cloud processing. Use synthetic files only. The old invitation digest is ignored. Disabling the workspace also disables access for existing users, so provide notice before switching it off.
 
 Neon stores original files, extracted content and history. Cloudflare processes text for embeddings and Groq receives questions and selected passages. There is no end-to-end encryption or password recovery. Restarts can require signing in again. The service checks hourly while running for originals at least seven days old. Sleeping can delay cleanup. Document deletion removes cited answers. Other history and accounts remain until deleted. Provider logs and backups have separate retention.
 
-Use files under 1 MiB and at most 20 pages. The pilot allows five files per user and 48 overall. Shared daily budgets limit registrations, ingestion and questions. If exhausted, wait for the next UTC window. Do not enable paid overages.
+Use files under 1 MiB and at most 20 pages. The pilot allows five files per user and 48 overall. Shared daily limits permit 10 signup attempts with consent, 20 ingestion requests and 40 questions. If exhausted, wait for the next UTC window. Do not enable paid overages.
