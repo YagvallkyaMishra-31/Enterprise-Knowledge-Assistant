@@ -39,6 +39,14 @@ public class Document {
     @Column(name = "page_count")
     private Integer pageCount;
 
+    private String failureReason;
+
+    @Builder.Default
+    private UUID attemptId = UUID.randomUUID();
+
+    @Column(length = 64)
+    private String contentHash;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "upload_status", nullable = false, length = 32)
     @Builder.Default

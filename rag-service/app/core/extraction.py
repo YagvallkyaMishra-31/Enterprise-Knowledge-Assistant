@@ -1,55 +1,29 @@
-"""Text extraction from physical files."""
+"""Keep physical PDF page boundaries, including blank pages."""
+from pathlib import Path
 
 import pypdf
-import os
 
-class UnsupportedFileExtensionError(Exception):
-    """Raised when an extraction is requested for an unsupported file extension."""
-    pass
 
 class ExtractionError(Exception):
-    """Raised when text extraction fails for an unexpected reason."""
-    pass
+    """A safe, user-facing extraction failure."""
 
-def extract_text(file_path: str, ext: str) -> str:
-    """
-    Extracts raw text from a file based on its extension.
-    
-    Args:
-        file_path: The absolute path to the physical file.
-        ext: The file extension (e.g., 'pdf', 'txt', 'md').
-        
-    Returns:
-        The extracted raw text as a string.
-        
-    Raises:
-        UnsupportedFileExtensionError: If the extension is not .txt, .md, or .pdf.
-        ExtractionError: If there's an I/O error or pypdf fails.
-    """
-    if not os.path.exists(file_path):
-        raise ExtractionError(f"File not found: {file_path}")
-        
-    ext_lower = ext.lower().lstrip(".")
-    
+
+def extract_pages(path: Path) -> list[str]:
     try:
-        if ext_lower in ["txt", "md"]:
-            with open(file_path, "r", encoding="utf-8") as f:
-                return f.read()
-                
-        elif ext_lower == "pdf":
-            text = []
-            with open(file_path, "rb") as f:
-                reader = pypdf.PdfReader(f)
-                for page in reader.pages:
-                    extracted = page.extract_text()
-                    if extracted:
-                        text.append(extracted)
-            return "\n\n".join(text)
-            
-        else:
-            raise UnsupportedFileExtensionError(f"Extension '{ext}' is not supported for text extraction.")
-            
-    except UnsupportedFileExtensionError:
+        if path.suffix.lower() in (".txt", ".md"):
+            return [path.read_text(encoding="utf-8-sig")]
+        if path.suffix.lower() != ".pdf":
+            raise ExtractionError("Upload a PDF, TXT or Markdown file.")
+        with path.open("rb") as source:
+            reader = pypdf.PdfReader(source)
+            if reader.is_encrypted:
+                raise ExtractionError("Upload an unlocked copy of this PDF.")
+            return [page.extract_text() or "" for page in reader.pages]
+    except ExtractionError:
         raise
-    except Exception as e:
-        raise ExtractionError(f"Failed to extract text from {file_path}: {str(e)}") from e
+    except UnicodeDecodeError as exc:
+        raise ExtractionError("Save the document as UTF-8 and upload it again.") from exc
+    except OSError as exc:
+        raise ExtractionError("Cannot read the stored file. Upload it again.") from exc
+    except Exception as exc:
+        raise ExtractionError("Cannot read the PDF. Check the file and upload it again.") from exc

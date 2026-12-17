@@ -1,90 +1,69 @@
-"""Orchestrates the document processing pipeline."""
-
+"""Claim one upload attempt and publish its chunks atomically."""
 import logging
-import os
-from pgvector.psycopg2 import register_vector
+from pathlib import Path
 
+from app.core.chunking import chunk_pages
 from app.core.config import settings
 from app.core.db import get_db_connection
-from app.core.extraction import extract_text, UnsupportedFileExtensionError, ExtractionError
-from app.core.chunking import chunk_text
-from app.core.embeddings import get_embedding, EmbeddingError
+from app.core.embeddings import EmbeddingError, get_embedding
+from app.core.extraction import ExtractionError, extract_pages
 
 logger = logging.getLogger(__name__)
 
-def process_document(document_id: str, user_id: str, file_path: str):
-    """
-    Executes the full RAG pipeline for a single document.
-    
-    Args:
-        document_id: The UUID of the document record.
-        user_id: The UUID of the owner.
-        file_path: The relative path to the physical file.
-    """
-    # Resolve the absolute physical path by prepending UPLOAD_ROOT_PATH
-    full_path = os.path.join(settings.UPLOAD_ROOT_PATH, file_path)
-    
-    conn = None
+
+def process_document(document_id: str, user_id: str, file_path: str, attempt_id: str):
+    root = Path(settings.UPLOAD_ROOT_PATH).resolve()
+    path = (root / file_path).resolve()
+    if not path.is_relative_to(root) or not path.is_relative_to(root / user_id):
+        raise ValueError("Invalid document path")
+
+    key = (document_id, user_id, attempt_id)
+    conn = get_db_connection()
     try:
-        conn = get_db_connection()
-        # Register pgvector on the connection to handle vector types
-        register_vector(conn)
-        
-        with conn.cursor() as cur:
-            # 1. Update status to PROCESSING
-            cur.execute(
-                "UPDATE documents SET upload_status = 'PROCESSING' WHERE id = %s",
-                (document_id,)
-            )
-            conn.commit()
-            
-            # 2. Extract text
-            ext = os.path.splitext(full_path)[1]
-            raw_text = extract_text(full_path, ext)
-            
-            # 3. Chunk text
-            chunks = chunk_text(raw_text)
-            
-            # 4. Embed and Insert chunks
-            # Start a new transaction for the chunks
-            for chunk_index, chunk_text_content, page_number in chunks:
-                embedding = get_embedding(chunk_text_content)
-                
-                cur.execute(
-                    """
-                    INSERT INTO document_chunks 
-                    (document_id, content, chunk_index, embedding, page_number)
-                    VALUES (%s, %s, %s, %s, %s)
-                    """,
-                    (document_id, chunk_text_content, chunk_index, embedding, page_number)
-                )
-            
-            # 5. Update status to READY
-            cur.execute(
-                "UPDATE documents SET upload_status = 'READY' WHERE id = %s",
-                (document_id,)
-            )
-            conn.commit()
-            logger.info(f"Successfully processed document {document_id}")
-            
-    except Exception as e:
-        logger.error(f"Failed to process document {document_id}: {str(e)}")
-        if conn:
-            # Rollback any pending transaction (like partially inserted chunks)
-            conn.rollback()
-            try:
-                # Attempt to mark as FAILED
-                with conn.cursor() as cur:
-                    cur.execute(
-                        "UPDATE documents SET upload_status = 'FAILED' WHERE id = %s",
-                        (document_id,)
-                    )
-                conn.commit()
-            except Exception as inner_e:
-                logger.error(f"Failed to update document status to FAILED: {str(inner_e)}")
-        # Re-raise the exception as requested
-        raise
-        
+        with conn, conn.cursor() as cur:
+            cur.execute("""
+                UPDATE documents SET upload_status='PROCESSING', updated_at=now()
+                WHERE id=%s AND user_id=%s AND attempt_id=%s AND storage_path=%s
+                AND upload_status='PENDING'
+            """, (*key, file_path))
+            if not cur.rowcount:
+                return  # Duplicate dispatch, deleted document or obsolete attempt.
+
+        try:
+            pages = extract_pages(path)
+            pdf = path.suffix.lower() == ".pdf"
+            chunks = list(chunk_pages(pages, pdf))
+            if not chunks:
+                raise ExtractionError("No readable text. Upload a text file or a searchable PDF.")
+
+            with conn, conn.cursor() as cur:
+                cur.execute("DELETE FROM document_chunks WHERE document_id=%s", (document_id,))
+                for index, text, page in chunks:
+                    embedding = get_embedding(text)
+                    cur.execute("""
+                        INSERT INTO document_chunks
+                        (document_id, content, chunk_index, embedding, page_number)
+                        VALUES (%s, %s, %s, %s, %s)
+                    """, (document_id, text, index, embedding, page))
+                cur.execute("""
+                    UPDATE documents SET upload_status='READY', updated_at=clock_timestamp(),
+                        page_count=%s, failure_reason=NULL
+                    WHERE id=%s AND user_id=%s AND attempt_id=%s AND upload_status='PROCESSING'
+                """, (len(pages) if pdf else None, *key))
+                if not cur.rowcount:
+                    raise RuntimeError("Obsolete attempt")
+        except Exception as exc:
+            reason = "Processing failed. Retry later."
+            if isinstance(exc, ExtractionError):
+                reason = str(exc)
+            elif isinstance(exc, EmbeddingError):
+                reason = "Embedding service unavailable. Retry when Ollama is running."
+            with conn, conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE documents SET upload_status='FAILED', failure_reason=%s, updated_at=now()
+                    WHERE id=%s AND user_id=%s AND attempt_id=%s AND upload_status='PROCESSING'
+                """, (reason, *key))
+            logger.exception("Processing failed for document %s", document_id)
+            raise
     finally:
-        if conn:
-            conn.close()
+        conn.close()

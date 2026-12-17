@@ -13,6 +13,8 @@ import java.util.UUID;
  */
 public interface DocumentService {
 
+    DocumentResponse retry(UUID documentId, UUID userId);
+
     /**
      * Uploads a document file and creates a PENDING database record.
      *

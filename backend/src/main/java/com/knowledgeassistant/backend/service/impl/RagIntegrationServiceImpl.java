@@ -23,14 +23,17 @@ public class RagIntegrationServiceImpl implements RagIntegrationService {
 
     private static final Logger log = LoggerFactory.getLogger(RagIntegrationServiceImpl.class);
 
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final RestTemplate restTemplate;
     private final String ragServiceUrl;
     private final String internalApiKey;
 
     public RagIntegrationServiceImpl(
+            org.springframework.jdbc.core.JdbcTemplate jdbc,
             RestTemplate restTemplate,
             @Value("${app.rag-service-url}") String ragServiceUrl,
             @Value("${app.internal-api-key}") String internalApiKey) {
+        this.jdbc = jdbc;
         this.restTemplate = restTemplate;
         this.ragServiceUrl = ragServiceUrl;
         this.internalApiKey = internalApiKey;
@@ -38,7 +41,7 @@ public class RagIntegrationServiceImpl implements RagIntegrationService {
 
     @Override
     @Async("ragServiceExecutor")
-    public void triggerProcessing(UUID documentId, UUID userId, String filePath) {
+    public void triggerProcessing(UUID documentId, UUID userId, String filePath, UUID attemptId) {
         String url = ragServiceUrl + "/internal/process-document";
         
         HttpHeaders headers = new HttpHeaders();
@@ -49,6 +52,7 @@ public class RagIntegrationServiceImpl implements RagIntegrationService {
         body.put("documentId", documentId.toString());
         body.put("userId", userId.toString());
         body.put("filePath", filePath);
+        body.put("attemptId", attemptId.toString());
 
         HttpEntity<Map<String, String>> request = new HttpEntity<>(body, headers);
 
@@ -58,7 +62,11 @@ public class RagIntegrationServiceImpl implements RagIntegrationService {
             log.info("RAG pipeline triggered successfully for documentId={}", documentId);
         } catch (Exception e) {
             log.error("Failed to trigger RAG pipeline for documentId={}. Error: {}", documentId, e.getMessage());
-            // Document status remains PENDING.
+            jdbc.update("""
+                    UPDATE documents SET upload_status='FAILED', updated_at=now(),
+                    failure_reason='Processing service unavailable. Retry later.'
+                    WHERE id=? AND user_id=? AND attempt_id=? AND upload_status='PENDING'
+                    """, documentId, userId, attemptId);
         }
     }
 }

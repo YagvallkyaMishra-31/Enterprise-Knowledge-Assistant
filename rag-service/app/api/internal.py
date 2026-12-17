@@ -20,6 +20,7 @@ class ProcessDocumentRequest(BaseModel):
     documentId: str
     userId: str
     filePath: str
+    attemptId: str
 
 class QueryRequest(BaseModel):
     userId: str
@@ -42,13 +43,13 @@ def handle_process_document(
         )
         
     try:
-        process_document(request.documentId, request.userId, request.filePath)
+        process_document(request.documentId, request.userId, request.filePath, request.attemptId)
         return {"status": "success", "message": "Document processed successfully"}
     except Exception as e:
         logger.error(f"Error processing document: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Document processing failed: {str(e)}"
+            detail="Document processing failed"
         )
 
 @router.post("/query")

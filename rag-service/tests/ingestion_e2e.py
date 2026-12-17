@@ -1,0 +1,85 @@
+"""Run on a disposable Compose stack with python - < tests/ingestion_e2e.py."""
+import io
+import secrets
+import time
+
+import httpx
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+from app.core.db import get_db_connection
+
+
+def pdf(blank=False):
+    writer = PdfWriter()
+    for message in ([] if blank else ["Mercury is a planet."]) + [""] + ([] if blank else ["Juniper launches in May."]):
+        page = writer.add_blank_page(300, 300)
+        if message:
+            font = DictionaryObject({NameObject(k): NameObject(v) for k, v in
+                                     [("/Type", "/Font"), ("/Subtype", "/Type1"), ("/BaseFont", "/Helvetica")]})
+            page["/Resources"][NameObject("/Font")] = DictionaryObject({NameObject("/F1"): font})
+            stream = DecodedStreamObject()
+            stream.set_data(f"BT /F1 12 Tf 20 50 Td ({message}) Tj ET".encode())
+            page[NameObject("/Contents")] = stream
+    buf = io.BytesIO()
+    writer.write(buf)
+    return buf.getvalue()
+
+
+def account():
+    api = httpx.Client(base_url="http://backend:8080/api/", timeout=30)
+    data = dict(email=secrets.token_hex(10) + "@example.com", password=secrets.token_hex(16), fullName="Test")
+    auth = api.post("auth/register", json=data).raise_for_status().json()
+    api.headers["Authorization"] = "Bearer " + auth["accessToken"]
+    return api
+
+
+def wait(api, key):
+    for _ in range(120):
+        doc = api.get("documents/" + key).raise_for_status().json()
+        if doc["uploadStatus"] in ("READY", "FAILED"):
+            return doc
+        time.sleep(0.5)
+    raise TimeoutError(key)
+
+
+def upload(api, name, data, expected=201):
+    result = api.post("documents", files={"file": (name, data)})
+    assert result.status_code == expected, (result.status_code, result.text)
+    if expected == 201:
+        return wait(api, result.json()["id"])
+
+
+if __name__ == "__main__":
+    api, other = account(), account()
+    upload(api, "empty.txt", b"", 400)
+    print("PASS empty file 400")
+    for name, data in [("spaces.md", b"   \n"), ("blank.pdf", pdf(True)), ("bad.pdf", b"broken")]:
+        doc = upload(api, name, data)
+        assert doc["uploadStatus"] == "FAILED" and doc["failureReason"] and doc["retryable"], doc
+        print("PASS", name, doc["failureReason"])
+    sample = pdf()
+    doc = upload(api, "pages.pdf", sample)
+    assert doc["uploadStatus"] == "READY" and doc["pageCount"] == 3, doc
+    key = doc["id"]
+    url = f"documents/{key}/retry"
+    assert other.post(url).status_code == 404
+    assert api.post(url).status_code == 409
+    upload(api, "renamed.pdf", sample, 409)
+    assert upload(other, "pages.pdf", sample)["uploadStatus"] == "READY"
+    print("PASS duplicate 409, other owner allowed, cross-owner retry 404, READY retry 409")
+    conn = get_db_connection()
+    with conn, conn.cursor() as cur:
+        cur.execute("SELECT chunk_index,page_number FROM document_chunks WHERE document_id=%s ORDER BY 1", (key,))
+        assert cur.fetchall() == [(0, 1), (1, 3)]
+        print("PASS PDF physical pages 1 and 3")
+        # Simulate a crashed worker with partial state for this test document only.
+        cur.execute("""UPDATE documents SET upload_status='PROCESSING',
+                       updated_at=now()-interval '20 minutes' WHERE id=%s""", (key,))
+    assert api.post(url).status_code == 202
+    assert wait(api, key)["uploadStatus"] == "READY"
+    with conn, conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM document_chunks WHERE document_id=%s", (key,))
+        assert cur.fetchone()[0] == 2
+    print("PASS stale retry 202 -> READY, exactly 2 chunks")
+    conn.close()

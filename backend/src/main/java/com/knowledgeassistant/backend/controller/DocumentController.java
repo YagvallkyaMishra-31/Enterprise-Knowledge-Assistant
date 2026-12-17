@@ -38,6 +38,12 @@ public class DocumentController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
+    @PostMapping("/{id}/retry")
+    public ResponseEntity<DocumentResponse> retry(@PathVariable UUID id,
+            @AuthenticationPrincipal CustomUserDetails principal) {
+        return ResponseEntity.accepted().body(documentService.retry(id, principal.getId()));
+    }
+
     /** Lists all documents owned by the authenticated user, newest first. */
     @GetMapping
     public ResponseEntity<List<DocumentResponse>> listDocuments(

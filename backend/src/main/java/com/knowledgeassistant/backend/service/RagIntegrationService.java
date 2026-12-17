@@ -14,5 +14,5 @@ public interface RagIntegrationService {
      * @param userId     the UUID of the owner
      * @param filePath   the relative path of the stored file
      */
-    void triggerProcessing(UUID documentId, UUID userId, String filePath);
+    void triggerProcessing(UUID documentId, UUID userId, String filePath, UUID attemptId);
 }
