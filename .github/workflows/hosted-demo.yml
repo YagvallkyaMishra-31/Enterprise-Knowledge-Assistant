@@ -11,6 +11,9 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-latest
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+      PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
     timeout-minutes: 30
     defaults:
       run:
