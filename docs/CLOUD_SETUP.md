@@ -1,6 +1,14 @@
 # Secure setup for the public sample demo
 
-**Status on 17 December 2026** — Local Docker trial passed with Ollama. Groq and Cloudflare HTTP contracts were tested offline. No hosted deployment, provider credentials, external database or live hosted model scores are included. See the [delivery and release gates](DELIVERY.md).
+The [sample service](https://enterprise-knowledge-assistant-ylhe.onrender.com) runs separately from the local stack. The [first hosted browser run](https://github.com/YagvallkyaMishra-31/Enterprise-Knowledge-Assistant/actions/runs/50058768344) passed on 17 December 2026. The four preset questions exercise the demo only. They do not establish a hosted RAGAS score. See the [release gates](DELIVERY.md).
+
+## Verify a hosted release
+
+Run **Hosted demo check** manually in GitHub Actions. For an idle-start rehearsal select **cold_start**, close the demo and avoid requests for 20 minutes. An idle interval alone cannot prove the host suspended. Inspect the Render startup events and workflow timestamps together. The workflow uses a GitHub runner and requires no local service or provider keys.
+
+A successful run consumes four accepted questions. Leave a full minute between runs and check the daily allowance before repeating. To reproduce from the frontend directory with dependencies installed, run `node tests/demo.mjs --hosted`. For offline assertion tests use `node --test tests/handbook.test.mjs`.
+
+When Render assigns a suffix, set CORS_ALLOWED_ORIGINS to the exact HTTPS URL. Reload Environment, verify the stored origin, then deploy. A successful GET can still be followed by a 403 on browser POST. The hosted test exercises both.
 
 ## Local rehearsal
 
@@ -24,7 +32,7 @@ unset DEMO_DB_PASSWORD
 
 This stops the trial without deleting volumes. The ordinary root Compose stack remains the private local application. Never use its production Compose file to expose this sample.
 
-## Hosted staging, once authorized
+## Recreate the hosted demo
 
 1. Check [Render Free](https://render.com/docs/free), [Neon Free](https://neon.com/pricing), [Groq free limits](https://console.groq.com/docs/rate-limits) and [Workers Free](https://developers.cloudflare.com/workers-ai/platform/pricing/) in the actual accounts. Use dedicated free projects with no paid plan, credits dependency, auto-upgrade or billing method. Stop if any step requires payment. Free Render instances sleep and share workspace hours. Include cold starts in testing.
 2. Create an empty Neon database solely for synthetic documents. Use the direct host from Connect, port 5432 and a role scoped to this database with permission to run Flyway and enable [vector](https://neon.com/docs/extensions/pgvector). Never point this deployment at the private application database. Cloud mode enables certificate and hostname verification in Java and Python. Investigate trust failures instead of disabling TLS.

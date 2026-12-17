@@ -1,0 +1,8 @@
+**
+!package.json
+!package-lock.json
+!public/**
+!index.html
+!src/**
+!vite.config.js
+**/.env*

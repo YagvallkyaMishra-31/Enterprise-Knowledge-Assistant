@@ -3,11 +3,15 @@
 [![CI](https://github.com/YagvallkyaMishra-31/Enterprise-Knowledge-Assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/YagvallkyaMishra-31/Enterprise-Knowledge-Assistant/actions/workflows/ci.yml)
 [![Build & Push Images](https://github.com/YagvallkyaMishra-31/Enterprise-Knowledge-Assistant/actions/workflows/build-and-push.yml/badge.svg)](https://github.com/YagvallkyaMishra-31/Enterprise-Knowledge-Assistant/actions/workflows/build-and-push.yml)
 
-A production-grade RAG platform where users upload documents and get answers that are always grounded in and cited from their own content — self-hosted end to end, with measurable retrieval quality.
+Run the full document assistant locally with Ollama or try a hosted example using a fictional employee handbook.
 
-## Public sample demo
+## [Open the public demo](https://enterprise-knowledge-assistant-ylhe.onrender.com)
 
-The [delivery plan](docs/DELIVERY.md) and [secure setup guide](docs/CLOUD_SETUP.md) describe a separate, preset-only demo. The regular application still uses Ollama by default. The combined demo image has been tested locally. Live cloud inference and hosting remain unverified.
+Choose up to three preset questions per session. Try the paid leave question to check the citation, then ask about France to see how the assistant handles a missing fact. The free instance may take over a minute to wake. Reload once if the sample library is still preparing.
+
+The demo uses Render, Neon, Groq and Cloudflare Workers AI. It accepts no personal documents. The full application keeps uploads and unrestricted chat local by default.
+
+See the [hosted browser tests](https://github.com/YagvallkyaMishra-31/Enterprise-Knowledge-Assistant/actions/workflows/hosted-demo.yml), [delivery plan](docs/DELIVERY.md) and [setup guide](docs/CLOUD_SETUP.md).
 
 ## Architecture
 
@@ -28,67 +32,36 @@ The system follows a polyglot microservice architecture designed for isolation a
 | Reverse Proxy  | Caddy                               |
 | Containers     | Docker, Docker Compose              |
 
-## Live Demo
-
-> **Note:** The live demo is hosted via an ephemeral Cloudflare Tunnel (`*.trycloudflare.com`). This URL is temporary and changes each time the tunnel restarts. It requires the host machine to be online and running the containers. If the link is down, the demo can be made available upon request.
-
-**Temporary URL:** `https://recruiting-and-might-bloom.trycloudflare.com`
-
 ## Prerequisites
 
 - [Docker](https://docs.docker.com/get-docker/) ≥ 24.0
 - [Docker Compose](https://docs.docker.com/compose/install/) ≥ 2.20
 - ~8 GB RAM available for Ollama model inference
 
-## Local Setup (Development)
+## Local development
 
-This setup builds images from source and allows for local development changes.
+From the repository root, install Node 22, start Docker and Ollama, then run the following commands. Before starting Compose, set unique values for DB_PASSWORD, JWT_SECRET (base64-encoded, at least 32 random bytes) and INTERNAL_API_KEY in the local .env file. Keep it out of Git.
 
 ```bash
-# 1. Clone and enter the project
-cd knowledge-assistant
-
-# 2. Copy environment template and adjust if needed
-cp .env.example .env
-
-# 3. Start all services
-docker compose up --build
-
-# 4. Pull an LLM model into Ollama natively on host
+cp -n .env.example .env
 ollama pull phi3:mini
+ollama pull nomic-embed-text
+docker compose up -d --build
+cd frontend
+npm ci
+npm run dev
 ```
 
-## Production Deployment
+Open http://localhost:3000. For a self-hosted stack using published images, review the configuration in [docker-compose.prod.yml](docker-compose.prod.yml) before running `docker compose -f docker-compose.prod.yml up -d`. Keep the private stack off the public internet.
 
-The production deployment relies on pre-built images from the GitHub Container Registry (GHCR) and uses Caddy as a reverse proxy.
+## Verification
 
-```bash
-# 1. Ensure you are in the project directory
-cd knowledge-assistant
-
-# 2. Prepare the environment variables
-cp .env.example .env
-
-# 3. Start the production stack pulling images from GHCR
-docker compose -f docker-compose.prod.yml up -d
-
-# 4. Verify all healthchecks are passing
-docker compose -f docker-compose.prod.yml ps
-
-# 5. Start the Cloudflare quick tunnel for public access (Windows Host)
-cloudflared tunnel --url http://localhost:80
-```
+- Run `bash infra/test-private.sh` with the local models above. This creates a separate Compose project without published ports, checks authentication, document processing, cross-account isolation and chat history, then removes its temporary containers and volumes.
+- Run `node --test frontend/tests/*.test.mjs` to check stream parsing and citation assertions offline.
+- Follow the [demo test guide](docs/CLOUD_SETUP.md) for local and hosted browser checks.
 
 ## Retrieval Quality
 
 The [local RAGAS benchmark](rag-service/eval/README.md) uses 12 factual questions and three separate abstention tests over two sample documents. The [run report](rag-service/eval/results/latest_run.json) includes individual answers, retrieved passages, metric coverage, model digests and timing.
 
 Phi-3 Mini answers and judges the questions. This small self-evaluation is useful for finding regressions. Score changes can reflect generation variability, and a high score does not guarantee factual accuracy.
-
-## Screenshots
-
-*(The following are placeholder links to the screenshots captured during the development phases)*
-
-- **Login Screen:** `docs/screenshots/login.png`
-- **Chat & Citations:** `docs/screenshots/chat-citations.png`
-- **Fallback State:** `docs/screenshots/fallback-state.png`

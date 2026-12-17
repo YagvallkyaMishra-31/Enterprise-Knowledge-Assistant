@@ -10,6 +10,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -24,6 +25,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
 
+    private final RequestAttributeSecurityContextRepository requestContext =
+            new RequestAttributeSecurityContextRepository();
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
 
@@ -59,12 +62,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                             userDetails.getAuthorities()
                     );
                     authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(authToken);
+                    // Keep the authenticated principal for the SSE async redispatch
+                    // on this request only. Never persist the JWT in an HTTP session.
+                    var context = SecurityContextHolder.createEmptyContext();
+                    context.setAuthentication(authToken);
+                    requestContext.saveContext(context, request, response);
+                    SecurityContextHolder.setContext(context);
                 }
             }
         } catch (Exception e) {
             // Log the exception but do not throw, allow the entry point to handle unauthenticated requests
-            log.warn("JWT authentication failed (invalid or expired token): {}", e.getMessage());
+            log.warn("JWT authentication failed (invalid or expired token): {}", e.getClass().getSimpleName());
         }
         filterChain.doFilter(request, response);
     }

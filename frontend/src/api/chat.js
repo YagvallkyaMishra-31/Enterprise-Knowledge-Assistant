@@ -57,37 +57,44 @@ export async function askQuestionStream(token, sessionId, question) {
  */
 export async function* parseSSEStream(body) {
   const reader = body.getReader()
-  const decoder = new TextDecoder()
+  const decoder = new TextDecoder('utf-8', { fatal: true })
   let buffer = ''
+  let event = ''
+  let payload = []
 
   try {
     while (true) {
       const { done, value } = await reader.read()
-      if (done) break
-
+      if (done) throw new Error('The answer stream ended early. Please try again.')
       buffer += decoder.decode(value, { stream: true })
-      const lines = buffer.split('\n')
+      const lines = buffer.split(/\r?\n/)
       buffer = lines.pop()
-
-      let currentEvent = null
       for (const line of lines) {
-        if (line.startsWith('event:')) {
-          currentEvent = line.slice(6).trim()
-        } else if (line.startsWith('data:')) {
-          const data = line.slice(5).trim()
-          if (data) {
-            try {
-              const parsed = JSON.parse(data)
-              yield { event: currentEvent || parsed.type, data: parsed }
-            } catch {
-              yield { event: currentEvent || 'unknown', data: { raw: data } }
-            }
+        if (line.startsWith('event:')) event = line.slice(6).trim()
+        if (line.startsWith('data:')) payload.push(line.slice(5).trimStart())
+        if (line !== '') continue
+        if (payload.length) {
+          let data
+          try {
+            data = JSON.parse(payload.join('\n'))
+          } catch {
+            throw new Error('The answer service returned invalid data.')
           }
-          currentEvent = null
+          if (!data || (event && event !== data.type) ||
+              !['token', 'sources', 'done', 'error'].includes(data.type) ||
+              (data.type === 'token' && typeof data.text !== 'string') ||
+              (data.type === 'sources' && !Array.isArray(data.sources))) {
+            throw new Error('The answer service returned an invalid event.')
+          }
+          yield { event: data.type, data }
+          if (data.type === 'done' || data.type === 'error') return
         }
+        event = ''
+        payload = []
       }
     }
   } finally {
+    await reader.cancel().catch(() => {})
     reader.releaseLock()
   }
 }

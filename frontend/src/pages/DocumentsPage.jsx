@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { listDocuments, uploadDocument, retryDocument, deleteDocument } from '../api/documents'
 import {
-  Upload, Trash2, FileText, CheckCircle2, Clock, AlertCircle,
+  Trash2, FileText, CheckCircle2, Clock, AlertCircle,
   Loader2, LogOut, MessageSquare, XCircle, BookOpen, Plus
 } from 'lucide-react'
 
