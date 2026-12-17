@@ -38,11 +38,21 @@ async function checkSession(browser, questions) {
       }))
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       console.log({ index, status: response.status(), elapsedMs: Math.round(performance.now() - start), ...result })
+      assert.equal(await page.$eval('[data-remaining]', el => Number(el.dataset.remaining)), Math.max(0, 2 - position))
       if (limited) {
         assert.match(result.answer, /limit has been reached/)
         assert.deepEqual(result.sources, [])
       } else {
         verifyAnswer(index, result)
+        const link = await page.$('[aria-live] a')
+        if (index === 3) {
+          assert.equal(link, null)
+        } else {
+          assert.ok(link)
+          await link.click()
+          await page.waitForSelector('#policy-' + index + ':target')
+          assert.equal(await page.$eval('article:target p', el => el.innerText), result.sources[0].passage)
+        }
       }
     }
   } finally {

@@ -95,11 +95,15 @@ public class DemoController {
                 """, Boolean.class, OWNER, "policy-" + i, POLICIES.get(i), model));
     }
 
-    public record Library(List<String> questions, String policy, boolean ready) {}
+    private static final int SESSION_LIMIT = 3;
+
+    public record Library(List<String> questions, String policy, boolean ready,
+                          List<String> titles, int remaining) {}
 
     @GetMapping
-    public Library library() {
-        return new Library(QUESTIONS, String.join("\n", POLICIES), ready());
+    public Library library(@SessionAttribute(name = "asked", required = false) Integer asked) {
+        return new Library(QUESTIONS, String.join("\n", POLICIES), ready(), TITLES,
+                Math.max(0, SESSION_LIMIT - (asked == null ? 0 : asked)));
     }
 
     @PostMapping(value="/ask/{index}", produces=MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -108,7 +112,7 @@ public class DemoController {
         if (!ready()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
         Integer used = (Integer) session.getAttribute("asked");
         if (used == null) used = 0;
-        if (used >= 3) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
+        if (used >= SESSION_LIMIT) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
         // Reserve before dispatch. Even interrupted requests can cost provider quota.
         int reserved = db.update("""
                 INSERT INTO demo_usage(day_utc,requests) VALUES ((now() AT TIME ZONE 'UTC')::date,1)

@@ -39,6 +39,15 @@ class DemoControllerTest {
     }
 
     @Test
+    void libraryReportsRemainingQuestionsAndOrderedTitles() {
+        indexed(true);
+        assertEquals(3, controller.library(null).remaining());
+        assertEquals(1, controller.library(2).remaining());
+        assertEquals(0, controller.library(3).remaining());
+        assertEquals("Travel approval", controller.library(null).titles().get(2));
+    }
+
+    @Test
     void invalidQuestionsNeverTouchStorageOrInference() {
         var session = new MockHttpSession();
         assertEquals(404, ask(-1, session));
