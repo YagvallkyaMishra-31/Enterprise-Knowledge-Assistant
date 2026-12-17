@@ -1,4 +1,4 @@
-const BASE = '/api/chat/sessions'
+const BASE = (import.meta.env?.VITE_DEMO === 'true' ? '/workspace' : '') + '/api/chat/sessions'
 
 function authHeaders(token) {
   return {

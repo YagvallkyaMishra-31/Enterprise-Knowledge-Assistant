@@ -36,3 +36,7 @@ Each cell records one request. Distances belong to different embedding spaces. A
 Before upgrading a private database, take a tested backup and stop old token writers. Flyway V5 converts existing refresh tokens to SHA-256 digests and requires digest format on future writes. Existing clients still present their original tokens. A disposable PostgreSQL 16 upgrade from V4 retained the matching digest and expiry of the synthetic legacy token. Older application versions cannot write to the migrated token table. Roll forward with a compatible build or restore the matching backup in a controlled maintenance window.
 
 The browser keeps credentials in memory and clears the session at access-token expiry. Logout requests server-side refresh revocation. If the network is unavailable, local sign-out still occurs but revocation is unconfirmed. Issued access tokens remain valid until expiration. No private login or upload routes are enabled on the public service.
+
+## Workspace acceptance
+
+Run `node frontend/tests/workspace.mjs --disabled` against the combined container without the invitation setting. Then enable the digest, store the matching code in the ignored owner-only file `.workspace-private/invitation.txt`, and run the same command without flags. For the live service use `--hosted` instead. This consumes one registration, upload and question using synthetic data. Check for a cited 24-day answer, removal of the cited history and rejection of the deleted account token. Verify the public handbook separately.

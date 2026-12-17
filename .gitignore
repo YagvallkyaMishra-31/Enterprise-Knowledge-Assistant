@@ -47,3 +47,6 @@ docker-compose.override.yml
 # === OS ===
 .DS_Store
 Thumbs.db
+
+# Local beta admission code (never sent to GitHub)
+/.workspace-private/

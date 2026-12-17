@@ -95,15 +95,18 @@ public class DemoController {
                 """, Boolean.class, OWNER, "policy-" + i, POLICIES.get(i), model));
     }
 
+    @Value("${workspace.invite.hash:}")
+    private String inviteHash = "";
+
     private static final int SESSION_LIMIT = 3;
 
     public record Library(List<String> questions, String policy, boolean ready,
-                          List<String> titles, int remaining) {}
+                          List<String> titles, int remaining, boolean workspace) {}
 
     @GetMapping
     public Library library(@SessionAttribute(name = "asked", required = false) Integer asked) {
         return new Library(QUESTIONS, String.join("\n", POLICIES), ready(), TITLES,
-                Math.max(0, SESSION_LIMIT - (asked == null ? 0 : asked)));
+                Math.max(0, SESSION_LIMIT - (asked == null ? 0 : asked)), inviteHash.matches("[a-f0-9]{64}"));
     }
 
     @PostMapping(value="/ask/{index}", produces=MediaType.TEXT_EVENT_STREAM_VALUE)

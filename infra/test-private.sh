@@ -12,8 +12,13 @@ overlay=$(mktemp)
 cat > "$overlay" <<'YAML'
 services:
   backend:
+    environment:
+      APP_UPLOAD_SWEEP_MS: "1500"
+      APP_UPLOAD_DATABASE: "${APP_UPLOAD_DATABASE:-false}"
     ports: !reset []
   rag-service:
+    environment:
+      EXPECT_DATABASE_UPLOAD: "${APP_UPLOAD_DATABASE:-false}"
     ports: !reset []
   postgres:
     ports: !reset []

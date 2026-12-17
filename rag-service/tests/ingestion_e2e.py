@@ -1,5 +1,6 @@
 """Run on a disposable Compose stack with python - < tests/ingestion_e2e.py."""
 import hashlib
+import os
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 import io
@@ -154,5 +155,33 @@ if __name__ == "__main__":
     assert any(source["pageNumber"] == 3 for source in sources)
     assert other.get(path + "/messages").status_code == 404
     print("PASS authenticated stream saved once, own document only, page 3 cited")
+    if os.getenv("EXPECT_DATABASE_UPLOAD") == "true":
+        conn = get_db_connection()
+        with conn, conn.cursor() as cur:
+            cur.execute("SELECT content FROM document_originals WHERE document_id=%s", (key,))
+            assert bytes(cur.fetchone()[0]) == sample
+        upload(api, "large.txt", b"x" * 1048577, 400)
+        fifth = upload(api, "fifth.txt", b" ", 201)
+        upload(api, "sixth.txt", b"More notes", 429)
+        assert other.delete("documents/" + key).status_code == 404
+        assert api.delete("documents/" + key).status_code == 204
+        with conn, conn.cursor() as cur:
+            for table in ("document_originals", "document_chunks"):
+                cur.execute("SELECT count(*) FROM " + table + " WHERE document_id=%s", (key,))
+                assert cur.fetchone()[0] == 0
+        conn.close()
+        assert api.get(path + "/messages").raise_for_status().json() == []
+        conn = get_db_connection()
+        with conn, conn.cursor() as cur:
+            cur.execute("UPDATE documents SET created_at=now()-interval '8 days' WHERE id=%s", (fifth["id"],))
+        conn.close()
+        for _ in range(24):
+            if api.get("documents/" + fifth["id"]).status_code == 404:
+                break
+            time.sleep(0.25)
+        else:
+            raise AssertionError("Expired original still visible")
+        print("PASS cited history removed and seven-day expiry swept")
+        print("PASS original byte equality, size and count limits, deletion isolation and cascade")
     api.close()
     other.close()

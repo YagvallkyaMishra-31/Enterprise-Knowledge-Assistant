@@ -34,6 +34,14 @@ backend = dict(common, DEMO_ENABLED="true", SERVER_ADDRESS="127.0.0.1",
                JWT_SECRET=base64.b64encode(secrets.token_bytes(48)).decode(),
                RATE_LIMIT_REQUESTS_PER_MINUTE="4", SERVER_SERVLET_SESSION_TIMEOUT="15m",
                DEMO_EMBEDDING_MODEL="nomic-embed-text")
+invite_hash = os.getenv("WORKSPACE_INVITE_HASH", "")
+if invite_hash:
+    import re
+    if not re.fullmatch(r"[0-9a-f]{64}", invite_hash):
+        raise SystemExit("Invalid workspace invitation verifier")
+    backend.update(WORKSPACE_INVITE_HASH=invite_hash, APP_UPLOAD_DATABASE="true",
+                   SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE="1MB",
+                   SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE="1100KB")
 if mode == "cloud":
     rag.update(PGSSLMODE="verify-full", PGSSLROOTCERT="/etc/ssl/certs/ca-certificates.crt")
     backend.update(DEMO_EMBEDDING_MODEL="@cf/baai/bge-base-en-v1.5",

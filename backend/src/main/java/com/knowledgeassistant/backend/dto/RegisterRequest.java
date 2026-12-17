@@ -6,7 +6,8 @@ import jakarta.validation.constraints.Size;
 
 /** Payload for user registration. */
 public record RegisterRequest(
-        @NotBlank @Email String email,
-        @NotBlank @Size(min = 8) String password,
-        @NotBlank String fullName
+        @NotBlank @Email @Size(max = 255) String email,
+        @NotBlank @Size(min = 8, max = 72) String password,
+        @NotBlank @Size(max = 120) String fullName,
+        String invitation, boolean consent
 ) {}

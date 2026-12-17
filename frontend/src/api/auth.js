@@ -1,4 +1,4 @@
-const BASE = '/api/auth'
+const BASE = (import.meta.env?.VITE_DEMO === 'true' ? '/workspace' : '') + '/api/auth'
 
 export async function loginUser(email, password) {
   const res = await fetch(`${BASE}/login`, {
@@ -18,11 +18,11 @@ export async function loginUser(email, password) {
   return res.json()
 }
 
-export async function registerUser(email, password, fullName) {
+export async function registerUser(email, password, fullName, invitation, consent) {
   const res = await fetch(`${BASE}/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password, fullName }),
+    body: JSON.stringify({ email, password, fullName, invitation, consent }),
   })
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
