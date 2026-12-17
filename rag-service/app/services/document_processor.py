@@ -30,9 +30,23 @@ def process_document(document_id: str, user_id: str, file_path: str, attempt_id:
                 return  # Duplicate dispatch, deleted document or obsolete attempt.
 
         try:
-            pages = extract_pages(path)
+            original = None
+            if "/db/" in file_path:
+                with conn, conn.cursor() as cur:
+                    cur.execute("""
+                        SELECT o.content FROM document_originals o
+                        JOIN documents d ON d.id=o.document_id
+                        WHERE d.id=%s AND d.user_id=%s AND d.attempt_id=%s AND d.storage_path=%s
+                    """, (*key, file_path))
+                    row = cur.fetchone()
+                    if not row:
+                        raise ExtractionError("Original unavailable. Upload the document again.")
+                    original = bytes(row[0])
+            pages = extract_pages(path) if original is None else extract_pages(path, original)
             pdf = path.suffix.lower() == ".pdf"
             chunks = list(chunk_pages(pages, pdf))
+            if original is not None and len(chunks) > 24:
+                raise ExtractionError("Use a shorter document with at most 24 passages.")
             if not chunks:
                 raise ExtractionError("No readable text. Upload a text file or a searchable PDF.")
 

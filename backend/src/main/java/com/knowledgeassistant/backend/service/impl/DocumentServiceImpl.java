@@ -90,7 +90,8 @@ public class DocumentServiceImpl implements DocumentService {
             }
             throw ex;
         }
-        log.info("Document uploaded: id={}, user={}, file={}", saved.getId(), userId, saved.getFilename());
+        fileStorageService.attach(saved.getId(), storedPath, file);
+        log.info("Document uploaded: id={}", saved.getId());
 
         // Asynchronously trigger the RAG processing pipeline
         dispatchAfterCommit(saved, userId);

@@ -1,4 +1,4 @@
-const BASE = '/api/documents'
+const BASE = (import.meta.env?.VITE_DEMO === 'true' ? '/workspace' : '') + '/api/documents'
 
 function authHeaders(token) {
   return { Authorization: `Bearer ${token}` }

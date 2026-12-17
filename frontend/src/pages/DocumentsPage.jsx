@@ -115,6 +115,17 @@ export default function DocumentsPage() {
     }
   }
 
+  async function removeAccount() {
+    if (!window.confirm('Permanently delete this beta account, documents and all chat history?')) return
+    try {
+      const response = await fetch('/workspace/api/account', { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } })
+      if (response.status !== 204) throw new Error()
+      handleLogout()
+    } catch {
+      setError('Could not confirm account deletion. Try signing in again.')
+    }
+  }
+
   function handleLogout() {
     logout()
     navigate('/login')
@@ -154,6 +165,7 @@ export default function DocumentsPage() {
 
         {/* Sidebar footer */}
         <div className="border-t border-[#e5e5e5] px-3 py-2 space-y-0.5">
+          {import.meta.env.VITE_DEMO === 'true' && <button onClick={removeAccount} className="text-xs px-2 py-2 text-red-700">Delete beta account</button>}
           <button
             onClick={handleLogout}
             className="w-full flex items-center gap-2 text-[13px] text-[#737373] hover:text-[#dc2626] px-2 py-1.5 rounded-md hover:bg-red-50 transition-colors"
@@ -166,6 +178,9 @@ export default function DocumentsPage() {
       {/* ── Main ── */}
       <main className="flex-1 overflow-auto p-8">
         <div className="max-w-4xl mx-auto">
+          {import.meta.env.VITE_DEMO === 'true' && <p className="rounded-lg bg-teal-50 text-teal-900 p-4 text-sm mb-5">
+            Beta · Use non-sensitive samples only. Up to 5 files, 1 MiB and 20 PDF pages per file. Documents expire after seven days. Deleting a file also removes answers citing it. Cloudflare and Groq may process document content and questions.
+          </p>}
           {/* Page header */}
           <div className="flex items-end justify-between mb-6">
             <div>

@@ -3,7 +3,11 @@ import { Link, useNavigate } from 'react-router-dom'
 import { registerUser } from '../api/auth'
 import { ArrowRight, AlertCircle, Loader2, BookOpen, Check, Lock, Cpu } from 'lucide-react'
 
+const hosted = import.meta.env.VITE_DEMO === 'true'
+
 export default function RegisterPage() {
+  const [invitation, setInvitation] = useState('')
+  const [consent, setConsent] = useState(false)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -16,7 +20,7 @@ export default function RegisterPage() {
     setError(null)
     setLoading(true)
     try {
-      await registerUser(email, password, name)
+      await registerUser(email, password, name, invitation, consent)
       navigate('/login')
     } catch (err) {
       setError(err.message)
@@ -56,6 +60,7 @@ export default function RegisterPage() {
             </div>
           )}
 
+          {hosted && <p className="text-xs text-teal-800 mb-5"><a href="/" className="underline">Public handbook</a> · Invitation-only beta · Sample files only</p>}
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <label htmlFor="reg-name" className="block text-[13px] font-medium text-[#525252] mb-2">
@@ -100,6 +105,14 @@ export default function RegisterPage() {
                 placeholder="Minimum 8 characters"
               />
             </div>
+            {hosted && <>
+              <label className="block text-sm">Invitation code
+                <input id="invitation" required autoComplete="off" type="password" className="block border p-2 rounded-lg w-full mt-1" value={invitation} onChange={e => setInvitation(e.target.value.trim())} />
+              </label>
+              <label className="block text-xs leading-5 text-gray-600">
+                <input id="consent" required type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /> I agree to processing by Render, Neon, Cloudflare and Groq. I will use non-sensitive sample files only. Documents and cited answers expire after seven days. Account and other chat data remain until account deletion. Provider retention may differ.
+              </label>
+            </>}
             <button
               type="submit"
               disabled={loading}
@@ -133,14 +146,14 @@ export default function RegisterPage() {
             Your documents,<br/>one conversation away.
           </h2>
           <p className="text-[16px] text-[#a3a3a3] leading-relaxed mb-12 max-w-[420px]">
-            Upload internal docs, research papers, or any text corpus — then ask questions and get cited, accurate answers in seconds.
+            Ask questions about a sample document and follow each citation back to its source.
           </p>
 
           <div className="space-y-6">
             {[
               { icon: Check, title: 'Cited answers', desc: 'Every response references specific passages from your documents.' },
-              { icon: Lock, title: 'Fully self-hosted', desc: 'Your data stays on your infrastructure. Nothing leaves the network.' },
-              { icon: Cpu, title: 'Local LLM inference', desc: 'Powered by Ollama — no API keys, no cloud dependencies.' },
+              { icon: Lock, title: 'Personal workspace', desc: 'Your documents and conversations belong to your account.' },
+              { icon: Cpu, title: hosted ? 'Cloud AI' : 'Local AI', desc: hosted ? 'Cloudflare and Groq process questions and document content.' : 'Powered by local Ollama models.' },
             ].map(({ icon: Icon, title, desc }) => (
               <div key={title} className="flex items-start gap-3.5">
                 <div className="mt-0.5 w-7 h-7 rounded-md bg-white/[0.06] border border-white/[0.08] flex items-center justify-center shrink-0">

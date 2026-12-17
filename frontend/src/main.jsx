@@ -6,11 +6,14 @@ import App from './App'
 import DemoPage from "./pages/DemoPage"
 import './index.css'
 
+const hosted = import.meta.env.VITE_DEMO === 'true'
+const workspace = hosted && location.pathname.startsWith('/workspace/')
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename={workspace ? '/workspace' : '/'}>
       <AuthProvider>
-        {import.meta.env.VITE_DEMO === "true" ? <DemoPage /> : <App />}
+        {hosted && !workspace ? <DemoPage /> : <App />}
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>

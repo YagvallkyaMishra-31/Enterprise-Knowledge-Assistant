@@ -7,5 +7,5 @@ import jakarta.validation.constraints.NotBlank;
  *
  * @param question The user's question, must not be blank.
  */
-public record AskRequest(@NotBlank(message = "Question must not be blank") String question) {
+public record AskRequest(@NotBlank(message = "Question must not be blank") @jakarta.validation.constraints.Size(max = 1500) String question) {
 }

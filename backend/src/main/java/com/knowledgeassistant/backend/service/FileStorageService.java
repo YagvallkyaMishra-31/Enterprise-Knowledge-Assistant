@@ -21,6 +21,9 @@ public interface FileStorageService {
      */
     String store(MultipartFile file, UUID userId);
 
+    /** Finish storing a database-backed original after the document ID is assigned. */
+    void attach(UUID documentId, String storedPath, MultipartFile file);
+
     /**
      * Deletes a previously stored file.
      *

@@ -8,6 +8,7 @@
         Referrer-Policy no-referrer
         X-Frame-Options DENY
     }
+    route {
     @demo path /api/demo /api/demo/ask /api/demo/ask/* /api/health
     handle @demo {
         request_body {
@@ -19,6 +20,29 @@
             header_up -Authorization
         }
     }
+    @private path /workspace/api/auth/register /workspace/api/auth/login /workspace/api/auth/logout /workspace/api/documents /workspace/api/documents/* /workspace/api/chat/sessions /workspace/api/chat/sessions/* /workspace/api/account
+    handle @private {
+        request_body {
+            max_size 1100KB
+        }
+        @small not path /workspace/api/documents
+        request_body @small {
+            max_size 16KB
+        }
+        header Cache-Control "no-store"
+        uri strip_prefix /workspace
+        reverse_proxy 127.0.0.1:8080 {
+            flush_interval -1
+        }
+    }
+    handle /workspace/api/* {
+        respond 404
+    }
+    handle /workspace/* {
+        root * /app/public
+        rewrite * /index.html
+        file_server
+    }
     handle /api/* {
         respond 404
     }
@@ -29,4 +53,5 @@
         root * /app/public
         file_server
     }
+}
 }

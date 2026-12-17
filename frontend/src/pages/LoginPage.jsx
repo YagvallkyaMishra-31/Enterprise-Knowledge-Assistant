@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext'
 import { loginUser } from '../api/auth'
 import { ArrowRight, AlertCircle, Loader2, BookOpen, Check, Lock, Cpu } from 'lucide-react'
 
+const hosted = import.meta.env.VITE_DEMO === 'true'
+
 export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -58,6 +60,7 @@ export default function LoginPage() {
             </div>
           )}
 
+          {hosted && <p className="text-xs text-teal-800 mb-5"><a href="/" className="underline">Public handbook</a> · Invitation-only beta · Sample files only</p>}
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <label htmlFor="login-email" className="block text-[13px] font-medium text-[#525252] mb-2">
@@ -121,14 +124,14 @@ export default function LoginPage() {
             Your documents,<br/>one conversation away.
           </h2>
           <p className="text-[16px] text-[#a3a3a3] leading-relaxed mb-12 max-w-[420px]">
-            Upload internal docs, research papers, or any text corpus — then ask questions and get cited, accurate answers in seconds.
+            Ask questions about a sample document and follow each citation back to its source.
           </p>
 
           <div className="space-y-6">
             {[
               { icon: Check, title: 'Cited answers', desc: 'Every response references specific passages from your documents.' },
-              { icon: Lock, title: 'Fully self-hosted', desc: 'Your data stays on your infrastructure. Nothing leaves the network.' },
-              { icon: Cpu, title: 'Local LLM inference', desc: 'Powered by Ollama — no API keys, no cloud dependencies.' },
+              { icon: Lock, title: 'Personal workspace', desc: 'Your documents and conversations belong to your account.' },
+              { icon: Cpu, title: hosted ? 'Cloud AI' : 'Local AI', desc: hosted ? 'Cloudflare and Groq process questions and document content.' : 'Powered by local Ollama models.' },
             ].map(({ icon: Icon, title, desc }) => (
               <div key={title} className="flex items-start gap-3.5">
                 <div className="mt-0.5 w-7 h-7 rounded-md bg-white/[0.06] border border-white/[0.08] flex items-center justify-center shrink-0">

@@ -19,13 +19,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final java.util.Optional<com.knowledgeassistant.backend.config.WorkspacePolicy> policy;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService,
+            java.util.Optional<com.knowledgeassistant.backend.config.WorkspacePolicy> policy) {
+        this.policy = policy;
         this.authService = authService;
     }
 
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
+        policy.ifPresent(p -> p.checkInvitation(request.invitation(), request.consent()));
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));
     }
 

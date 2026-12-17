@@ -89,6 +89,7 @@ export default function DemoPage() {
           <div className="flex items-center gap-2 text-sm sm:text-base font-semibold">
             <BookOpen className="text-[#bfea9f]" size={22} /> Knowledge Assistant
           </div>
+          {library?.workspace && <a href="/workspace/login" className="ml-auto rounded-lg border border-white/40 px-3 py-2 text-xs font-semibold hover:bg-white/10">Sign in</a>}
           <a className="text-sm flex items-center gap-1 hover:underline" href="#handbook">Handbook <ArrowDown size={15} /></a>
         </div>
       </header>
