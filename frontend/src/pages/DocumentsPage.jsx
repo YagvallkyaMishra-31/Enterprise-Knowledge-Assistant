@@ -48,33 +48,50 @@ export default function DocumentsPage() {
   const [retryId, setRetryId] = useState(null)
   const [deleteId, setDeleteId] = useState(null)
   const fileRef = useRef(null)
-  const pollRef = useRef(null)
-
-  const fetchDocs = useCallback(async () => {
-    try {
-      const data = await listDocuments(token)
-      setDocs(data)
-      setError(null)
-      return data
-    } catch (err) {
-      setError(err.message)
-      return []
-    }
-  }, [token])
+  const [loadError, setLoadError] = useState(null)
+  const [revision, setRevision] = useState(0)
+  const refresh = useCallback(() => setRevision(n => n + 1), [])
+  const ready = docs.filter(d => d.uploadStatus === 'READY').length
+  const hosted = import.meta.env.VITE_DEMO === 'true'
+  const full = hosted && docs.length >= 5
 
   useEffect(() => {
-    fetchDocs().finally(() => setLoading(false))
-  }, [fetchDocs])
-
-  useEffect(() => {
-    const hasPending = docs.some(d => d.uploadStatus === 'PENDING' || d.uploadStatus === 'PROCESSING')
-    if (hasPending) {
-      pollRef.current = setInterval(() => fetchDocs(), 4000)
-    } else {
-      clearInterval(pollRef.current)
+    let stopped = false
+    let timer
+    let request
+    async function load() {
+      if (document.hidden || stopped || request) return
+      request = new AbortController()
+      const timeout = setTimeout(() => request.abort(), 30000)
+      try {
+        const data = await listDocuments(token, request.signal)
+        if (stopped) return
+        setDocs(data)
+        setLoadError(null)
+        if (data.some(d => ['PENDING', 'PROCESSING'].includes(d.uploadStatus) && !d.retryable)) {
+          timer = setTimeout(load, 4000)
+        }
+      } catch (err) {
+        if (!stopped) setLoadError(err.name === 'AbortError' ? 'The server took too long to respond.' : err.message)
+      } finally {
+        clearTimeout(timeout)
+        request = null
+        if (!stopped) setLoading(false)
+      }
     }
-    return () => clearInterval(pollRef.current)
-  }, [docs, fetchDocs])
+    function resume() {
+      clearTimeout(timer)
+      if (!document.hidden) load()
+    }
+    load()
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      stopped = true
+      request?.abort()
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', resume)
+    }
+  }, [token, revision])
 
   async function handleUpload(e) {
     const file = e.target.files?.[0]
@@ -83,7 +100,7 @@ export default function DocumentsPage() {
     setError(null)
     try {
       await uploadDocument(token, file)
-      await fetchDocs()
+      refresh()
     } catch (err) {
       setError(err.message)
     } finally {
@@ -93,10 +110,11 @@ export default function DocumentsPage() {
   }
 
   async function handleRetry(id) {
+    setError(null)
     setRetryId(id)
     try {
       await retryDocument(token, id)
-      await fetchDocs()
+      refresh()
     } catch (err) {
       setError(err.message)
     } finally {
@@ -104,11 +122,15 @@ export default function DocumentsPage() {
     }
   }
 
-  async function handleDelete(id) {
+  async function handleDelete({ id, filename }) {
+    const warning = hosted ? ' Answers citing this file will also be removed.' : ''
+    if (!window.confirm(`Delete “${filename}” permanently?${warning}`)) return
+    setError(null)
     setDeleteId(id)
     try {
       await deleteDocument(token, id)
       setDocs(prev => prev.filter(d => d.id !== id))
+      refresh()
     } catch (err) {
       setError(err.message)
     } finally {
@@ -192,15 +214,25 @@ export default function DocumentsPage() {
               <h2 className="text-[20px] font-semibold text-[#1a1a1a] tracking-tight">Documents</h2>
               <p className="text-[13px] text-[#737373] mt-1">Upload text or PDF files to build your searchable knowledge base.</p>
             </div>
-            <label className={`btn-primary text-[13px] cursor-pointer ${uploading ? 'opacity-50 pointer-events-none' : ''}`}>
+            <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading || full || loading || !!loadError}
+              className="btn-primary text-[13px] disabled:opacity-50">
               {uploading ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
-              {uploading ? 'Uploading…' : 'Upload file'}
-              <input ref={fileRef} type="file" accept=".pdf,.txt,.md" onChange={handleUpload} className="hidden" />
-            </label>
+              {uploading ? 'Uploading…' : full ? 'File limit reached' : 'Upload file'}
+            </button>
+            <input ref={fileRef} type="file" accept=".pdf,.txt,.md" onChange={handleUpload} className="hidden" />
           </div>
 
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm text-gray-600 mb-4">
+            {loading ? 'Loading documents…' : loadError && !docs.length ? 'Library unavailable' :
+              <span>{docs.length}{hosted && ' / 5'} files · {ready} ready for chat</span>}
+            {ready > 0 && <button onClick={() => navigate('/chat')} className="text-teal-700 font-semibold">Ask a question →</button>}
+          </div>
+          {loadError && <div role="alert" className="mb-4 p-3 text-sm rounded-lg bg-amber-50 text-amber-900">
+            {loadError} {docs.length > 0 && 'Showing the last known status.'}
+            <button className="ml-2 underline" onClick={refresh}>Try again</button>
+          </div>}
           {error && (
-            <div className="flex items-start gap-2 bg-[#fef2f2] border border-[#fecaca] text-[#b91c1c] text-[13px] px-3.5 py-2.5 rounded-lg mb-4">
+            <div role="alert" className="flex items-start gap-2 bg-[#fef2f2] border border-[#fecaca] text-[#b91c1c] text-[13px] px-3.5 py-2.5 rounded-lg mb-4">
               <AlertCircle size={14} className="mt-0.5 shrink-0" />
               <span>{error}</span>
             </div>
@@ -212,7 +244,7 @@ export default function DocumentsPage() {
               <div className="p-6 space-y-3">
                 {[1, 2, 3].map(i => <div key={i} className="skeleton h-10 w-full" />)}
               </div>
-            ) : docs.length === 0 ? (
+            ) : loadError && !docs.length ? null : docs.length === 0 ? (
               <div className="py-16 text-center">
                 <div className="w-12 h-12 rounded-xl bg-white border border-[#e5e5e5] shadow-sm flex items-center justify-center mx-auto mb-4">
                   <FileText size={20} className="text-[#ccc]" />
@@ -223,8 +255,8 @@ export default function DocumentsPage() {
                 </p>
               </div>
             ) : (
-              <table className="w-full text-[13px]">
-                <thead>
+              <table className="block md:table w-full text-[13px]">
+                <thead className="hidden md:table-header-group">
                   <tr className="text-left text-[11px] font-medium text-[#999] uppercase tracking-wider border-b border-[#f0f0f0]">
                     <th className="px-5 py-3">Name</th>
                     <th className="px-5 py-3">Size</th>
@@ -233,17 +265,17 @@ export default function DocumentsPage() {
                     <th className="px-5 py-3 w-10"></th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="block md:table-row-group">
                   {docs.map((doc, i) => (
-                    <tr key={doc.id} className={`border-b border-[#f5f5f5] last:border-0 hover:bg-[#fafafa] transition-colors ${i % 2 === 0 ? '' : 'bg-[#fcfcfc]'}`}>
-                      <td className="px-5 py-3 flex items-center gap-2.5">
+                    <tr key={doc.id} className={`grid grid-cols-2 md:table-row border-b border-[#f5f5f5] last:border-0 hover:bg-[#fafafa] transition-colors ${i % 2 === 0 ? '' : 'bg-[#fcfcfc]'}`}>
+                      <td className="col-span-2 px-5 py-3 flex items-center gap-2.5">
                         <div className="w-7 h-7 rounded-md bg-[#f7f7f8] flex items-center justify-center shrink-0">
                           <FileText size={13} className="text-[#999]" />
                         </div>
-                        <span className="text-[#1a1a1a] font-medium truncate max-w-xs">{doc.filename}</span>
+                        <span className="text-[#1a1a1a] font-medium truncate max-w-xs min-w-0">{doc.filename}</span>
                       </td>
-                      <td className="px-5 py-3 text-[#737373]">{formatSize(doc.fileSizeBytes)}</td>
-                      <td className="px-5 py-3">
+                      <td className="col-span-2 px-5 py-3 text-[#737373]">{formatSize(doc.fileSizeBytes)}</td>
+                      <td className="col-span-2 px-5 py-3" aria-live="polite">
                         <StatusBadge status={doc.uploadStatus} />
                         {doc.pageCount && <span className="ml-2 text-xs">{doc.pageCount} pages</span>}
                         {doc.failureReason && <p className="mt-1 text-xs text-red-700">{doc.failureReason}</p>}
@@ -257,9 +289,10 @@ export default function DocumentsPage() {
                       <td className="px-5 py-3 text-[#737373]">{formatDate(doc.createdAt)}</td>
                       <td className="px-5 py-3">
                         <button
-                          onClick={() => handleDelete(doc.id)}
-                          disabled={deleteId === doc.id}
-                          className="text-[#ccc] hover:text-[#dc2626] disabled:opacity-30 transition-colors p-1 rounded"
+                          onClick={() => handleDelete(doc)}
+                          disabled={deleteId !== null}
+                          aria-label={`Delete ${doc.filename}`}
+                          className="text-gray-500 hover:text-[#dc2626] disabled:opacity-30 transition-colors p-1 rounded"
                           title="Delete document"
                         >
                           {deleteId === doc.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
