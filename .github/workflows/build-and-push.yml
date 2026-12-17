@@ -9,6 +9,15 @@ on:
     types: [completed]
     branches: [main]
 
+# Serialize registry writes. Only successful main pushes may replace latest.
+# Failed CI runs and PRs must never cancel a valid release.
+concurrency:
+  group: >-
+    publish-images-${{ github.event.workflow_run.conclusion == 'success' &&
+    github.event.workflow_run.event == 'push' &&
+    github.event.workflow_run.head_sha == github.sha && 'main' || github.run_id }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
   packages: write
@@ -22,7 +31,7 @@ jobs:
   build-backend:
     name: Build & push — backend
     runs-on: ubuntu-latest
-    if: github.event.workflow_run.conclusion == 'success'
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_sha == github.sha
     steps:
       # Pin checkout to the exact commit that CI tested
       - uses: actions/checkout@v4
@@ -57,7 +66,7 @@ jobs:
   build-rag-service:
     name: Build & push — rag-service
     runs-on: ubuntu-latest
-    if: github.event.workflow_run.conclusion == 'success'
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_sha == github.sha
     steps:
       - uses: actions/checkout@v4
         with:
@@ -91,7 +100,7 @@ jobs:
   build-frontend:
     name: Build & push — frontend
     runs-on: ubuntu-latest
-    if: github.event.workflow_run.conclusion == 'success'
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_sha == github.sha
     steps:
       - uses: actions/checkout@v4
         with:
