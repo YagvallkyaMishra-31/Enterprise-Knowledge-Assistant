@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpRight, BookOpen, FileText, Loader2 } from 'lucide-react'
+import { ArrowDown, ArrowUpRight, BookOpen, FileText, Loader2, MessageCircle, CheckCircle2 } from 'lucide-react'
 import { parseSSEStream } from '../api/chat'
 
 export default function DemoPage() {
@@ -24,7 +24,7 @@ export default function DemoPage() {
       } catch {
         if (controller.signal.aborted) return
       }
-      if (attempt < 20) timer = setTimeout(() => load(attempt + 1), 3000)
+      if (attempt < 45) timer = setTimeout(() => load(attempt + 1), 3000)
       else setError('The sample library is unavailable. Reload this page to try again.')
     }
     load(0)
@@ -56,40 +56,92 @@ export default function DemoPage() {
       setSources([])
       setError('The answer service is unavailable. Please try again later.')
     } finally {
+      // The server reserves quota before streaming, including some failed requests.
+      try {
+        const response = await fetch('/api/demo', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+        if (response.ok) setLibrary(await response.json())
+      } catch {
+        setLibrary(previous => ({ ...previous, remaining: null }))
+      }
       setBusy(false)
     }
   }
 
+  const passages = library?.policy.split('\n') ?? []
+  const remaining = library?.remaining
+  const status = library?.ready ? 'Ready' : error ? 'Unavailable' : 'Starting'
   return (
-    <main className="min-h-screen bg-[#f7f8f6] text-[#202723] px-5 py-10">
-      <div className="mx-auto max-w-4xl">
-        <div className="flex items-center gap-2 text-teal-700 font-semibold"><BookOpen size={22} /> Knowledge Assistant</div>
-        <h1 className="mt-12 text-3xl sm:text-4xl font-semibold tracking-tight">Ask the employee handbook</h1>
-        <p className="mt-3 text-sm text-gray-600">Choose a question about Northwind Studio, a fictional company. Try up to three per session.</p>
-        <div className="mt-8 grid md:grid-cols-2 gap-6">
-          <section>
-            {!library?.ready && !error && <p role="status">Preparing the sample library…</p>}
-            {library?.questions.map((question, i) => (
-              <button key={question} disabled={busy || !library.ready} onClick={() => ask(i)}
-                aria-pressed={active === i}
-                className="w-full mb-3 p-4 text-sm text-left bg-white border border-gray-200 rounded-xl flex items-center justify-between gap-3 hover:border-teal-600 aria-pressed:border-teal-700 aria-pressed:bg-teal-50 disabled:opacity-60">
-                {question}<ArrowUpRight className="shrink-0 text-teal-700" size={17} />
-              </button>
-            ))}
+    <main className="min-h-screen bg-[#f5f7f4] text-[#172f2d]">
+      <header className="bg-[#103d3b] text-white">
+        <div className="mx-auto max-w-5xl px-5 sm:px-8 py-5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-sm sm:text-base font-semibold">
+            <BookOpen className="text-[#bfea9f]" size={22} /> Knowledge Assistant
+          </div>
+          <a className="text-sm flex items-center gap-1 hover:underline" href="#handbook">Handbook <ArrowDown size={15} /></a>
+        </div>
+      </header>
+      <div className="mx-auto max-w-5xl px-5 sm:px-8 py-8 sm:py-12">
+        <div className="flex items-center gap-3 text-xs font-semibold text-teal-800">
+          <span className="tracking-widest uppercase">Northwind Studio</span>
+          <span className="border-l border-gray-300 pl-3">Interactive demo</span>
+        </div>
+        <h1 className="mt-3 text-3xl sm:text-5xl font-semibold tracking-tight">Ask the employee handbook</h1>
+        <p className="mt-3 text-sm sm:text-base text-gray-600">Choose a question and check the answer against the original policy.</p>
+        <div className="mt-8 grid md:grid-cols-2 gap-5 sm:gap-7">
+          <section aria-label="Sample questions">
+            <div className="flex justify-between items-center mb-3 text-sm">
+              <h2 className="font-semibold">Try a question</h2>
+              {remaining != null && <span data-remaining={remaining} className="text-xs text-teal-800">{remaining} left this session</span>}
+            </div>
+            {!library?.ready && !error && <p role="status" className="text-sm text-gray-600">Opening the sample library. The free server can take up to two minutes to wake up.</p>}
+            <div className="grid gap-2.5">
+              {library?.questions.map((question, i) => (
+                <button key={question} disabled={busy || !library.ready} onClick={() => ask(i)}
+                  aria-pressed={active === i}
+                  className="cursor-pointer px-4 py-3.5 text-sm text-left bg-white border border-gray-200 rounded-xl flex items-center gap-3 hover:border-teal-600 aria-pressed:border-teal-700 aria-pressed:bg-teal-50 disabled:opacity-65 disabled:cursor-wait">
+                  <span className="text-xs tabular-nums text-teal-700">0{i + 1}</span>
+                  {question}<ArrowUpRight className="ml-auto shrink-0 text-teal-700" size={17} />
+                </button>
+              ))}
+            </div>
           </section>
-          <section className="rounded-xl border border-gray-200 bg-white p-6" aria-live="polite">
-            <h2 className="font-semibold text-teal-700">Answer</h2>
-            {error ? <p className="text-sm mt-4" role="alert">{error}</p> :
-              <p className="mt-4 leading-relaxed">{answer || (busy ? <Loader2 className="animate-spin" aria-label="Searching" /> : 'Select a question to see the answer and its supporting text.')}</p>}
-            {sources.map(s => <blockquote key={s.chunkIndex} className="border-l-2 border-teal-600 pl-4 mt-6 text-sm text-gray-600">
-              <strong className="block mb-2">{s.filename}</strong>{s.chunkText}
-            </blockquote>)}
+          <section className="rounded-2xl border border-[#d5e2db] bg-white p-6 shadow-sm" aria-live="polite" aria-busy={busy}>
+            <div className="flex items-center justify-between">
+              <h2 className="font-semibold flex items-center gap-2"><MessageCircle size={18} /> Answer</h2>
+              <span className="text-xs text-teal-800 bg-teal-50 px-3 py-1 rounded-full">{busy ? 'Searching…' : status}</span>
+            </div>
+            {error ? <p className="text-sm mt-5" role="alert">{error}</p> :
+              <p className={answer ? 'mt-5 font-heading text-2xl font-semibold' : 'mt-6 text-sm text-gray-600'}>
+                {answer || (busy ? <Loader2 className="animate-spin" aria-label="Searching" /> : 'Select a question to see the answer and its supporting text.')}
+              </p>}
+            {sources.map(source => {
+              const index = passages.indexOf(source.chunkText)
+              return <div key={source.documentId} className="mt-6">
+                <blockquote className="border-l-2 border-teal-600 pl-4 text-sm text-gray-600">
+                  <strong className="block mb-2 text-teal-800">{source.filename}</strong>{source.chunkText}
+                </blockquote>
+                {index !== -1 && <a href={'#policy-' + index} className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-teal-700 hover:underline">
+                  View in handbook <ArrowDown size={15} /></a>}
+              </div>
+            })}
+            {!busy && answer && !sources.length && <div className="mt-5 text-sm text-gray-600">No supporting passage was found in this handbook.</div>}
           </section>
         </div>
-        <section className="border-t border-gray-200 mt-8 pt-6">
+        <section id="handbook" className="border-t border-gray-200 mt-10 pt-6">
           <h2 className="font-semibold flex items-center gap-2"><FileText size={18} /> Northwind Handbook</h2>
-          <p className="text-sm whitespace-pre-line leading-7 mt-3">{library?.policy}</p>
-          <p className="mt-6 text-xs text-gray-500">Sample questions and passages may be processed by Cloudflare and Groq. This demo accepts no personal documents.</p>
+          <div className="grid sm:grid-cols-3 gap-3 mt-4">
+            {passages.map((passage, i) => {
+              const cited = sources.some(source => source.chunkText === passage)
+              return <article key={passage} id={'policy-' + i} tabIndex={-1}
+                className={'scroll-mt-6 rounded-xl border p-4 text-sm ' + (cited ? 'border-teal-600 bg-teal-50' : 'border-gray-200 bg-white')}>
+                <h3 className="font-semibold flex items-center justify-between">{library.titles[i]}
+                  {cited && <span className="text-teal-800 text-xs flex items-center gap-1"><CheckCircle2 size={14} /> Cited</span>}
+                </h3>
+                <p className="leading-relaxed text-gray-600 mt-2">{passage}</p>
+              </article>
+            })}
+          </div>
+          <p className="mt-6 text-xs text-gray-600 leading-relaxed">Northwind Studio is fictional. Cloudflare and Groq may process the sample questions and passages. This demo accepts no personal documents.</p>
         </section>
       </div>
     </main>
