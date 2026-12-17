@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict'
 import puppeteer from 'puppeteer'
 
-const base = 'http://localhost:10000'
+const base = process.argv.includes('--hosted')
+  ? 'https://enterprise-knowledge-assistant-ylhe.onrender.com'
+  : 'http://localhost:10000'
 for (const path of ['/api/documents', '/api/auth/login', '/internal/query', '/api/chat/sessions']) {
   assert.equal((await fetch(base + path)).status, 404)
 }
