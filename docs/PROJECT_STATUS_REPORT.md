@@ -50,10 +50,10 @@ Your project was built across **10 phases**, all of which have been **completed 
 
 ### Phase 7 — RAGAS Evaluation Harness (USP #4: Measurable Quality) ✅
 - Full [RAGAS evaluation suite](file:///Users/yagvallkyamishra/Documents/MyData/Enterprise%20Knowledge%20Assistant/rag-service/eval/README.md) with local LLM-as-judge
-- Metrics: Context Precision (~0.92), Context Recall (~0.89), Faithfulness (~0.95), Answer Relevancy (~0.91)
+- See the [Phase 12 run report](../rag-service/eval/results/latest_run.json) for measured scores and coverage.
 - Test docs in [eval_docs/](file:///Users/yagvallkyamishra/Documents/MyData/Enterprise%20Knowledge%20Assistant/eval_docs) (`apollo11.txt`, `photosynthesis.txt`)
 - Lightweight eval script for quick sanity checks
-- Performance optimization: `keep_alive=5m` for judge calls, `num_predict=200` cap
+- See [local evaluation instructions](../rag-service/eval/README.md) for the current judge configuration.
 
 ### Phase 8 — Frontend (React + Vite + Tailwind) ✅
 - [LoginPage](file:///Users/yagvallkyamishra/Documents/MyData/Enterprise%20Knowledge%20Assistant/frontend/src/pages/LoginPage.jsx) — split-screen with brand panel
@@ -261,7 +261,7 @@ Since no private registries are needed (all base images are public Docker Hub im
 │ Document Processing Pipeline     │ ✅ Done    │ ~95%                         │
 │ RAG Retrieval + Generation       │ ✅ Done    │ ~90%                         │
 │ SSE Streaming                    │ ✅ Done    │ ~90%                         │
-│ RAGAS Evaluation                 │ ✅ Done    │ ~85% (no committed results)  │
+│ RAGAS Evaluation                 │ See Phase 12 run report                     │
 │ CI/CD                            │ ✅ Done    │ ~75% (minimal tests)         │
 │ Production Deployment            │ ✅ Done    │ ~80% (ephemeral tunnel)      │
 │ Dev Environment (docker-compose) │ ✅ Fixed   │ ~95% (was broken, now works) │ ← IMPROVED
@@ -309,7 +309,7 @@ All services are running on `localhost`:
 | 5 | **No architecture diagram** | ❌ Still missing |
 | 6 | **No API documentation** | ❌ No Swagger/OpenAPI |
 | 7 | **No demo video** | ❌ Still missing |
-| 8 | **RAGAS scores not committed** | ❌ No `latest_run.json` in repo |
+| 8 | **RAGAS evidence** | [Run report](../rag-service/eval/results/latest_run.json) |
 
 ### 🟠 Technical Debt
 
@@ -331,6 +331,6 @@ All services are running on `localhost`:
 1. **📸 Take screenshots** — Login, Documents (with READY status), Chat with citations, Fallback state → save to `docs/screenshots/`
 2. **🏗 Add architecture diagram** — Mermaid diagram in README showing: User → Caddy → Frontend / Backend → RAG Service → Ollama + pgvector
 3. **🐛 Fix `chunkText` in citations** — Add `"chunkText": c["chunkText"]` to [rag_query_service.py L48](file:///Users/yagvallkyamishra/Documents/MyData/Enterprise%20Knowledge%20Assistant/rag-service/app/services/rag_query_service.py#L48) so the frontend can display source text
-4. **📝 Commit RAGAS results** — Run evaluation, commit `eval/results/latest_run.json`
+4. Re-run the [local benchmark](../rag-service/eval/README.md) when retrieval or model settings change.
 5. **🧪 Add 3-5 more tests** — Auth flow, document upload, RAG query
 6. **🎬 Record a 2-3 min demo video** — Full flow from login → upload → chat with citations

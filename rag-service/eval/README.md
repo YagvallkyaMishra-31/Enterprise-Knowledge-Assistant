@@ -1,56 +1,47 @@
-# RAGAS Evaluation Harness
+# Local RAGAS benchmark
 
-This directory contains the tools necessary to evaluate the Retrieval-Augmented Generation (RAG) pipeline's quality using the [RAGAS](https://docs.ragas.io/en/stable/) framework.
+Run from the repository root with Docker Desktop, the project’s development .env and host Ollama serving phi3:mini and nomic-embed-text. Stop any other stack using ports 5432, 8000 or 8080. Use a separate Compose project because each run registers a test account and uploads the two sample documents.
 
-## Overview
-This harness runs **completely locally and self-hosted**, reusing the internal Python application components (`retrieve_chunks`, `generate_answer_stream`) and our locally hosted Ollama instances for the LLM-as-a-judge capabilities. No cloud APIs or paid providers are used — consistent with this project's USP #3 (zero vendor lock-in, fully self-hosted).
+```sh
+docker compose -p phase12 up -d --build
+curl -fsS http://localhost:8080/api/health
+curl -fsS http://localhost:8000/health
 
-## How to Run
-
-To run the evaluation, you must execute the script from within the `rag-service` environment with the appropriate user ID that owns the test documents.
-
-1. First, make sure you have uploaded the test documents (`apollo11.txt`, `photosynthesis.txt`) to a user account using the `upload_eval_docs.py` script in the project root.
-2. Get the UUID of that user (printed by the upload script).
-3. Run the evaluation script from inside the `rag-service` Docker container:
-
-```bash
-# From the project root
-docker cp rag-service/eval knowledge-assistant-rag-service-1:/app/eval
-docker exec -e OLLAMA_BASE_URL=http://host.docker.internal:11434 \
-  knowledge-assistant-rag-service-1 \
-  python -u eval/run_evaluation.py --user_id "YOUR-USER-UUID-HERE"
+run_local_evaluation() {
+  docker compose -p phase12 run --rm --no-deps \
+    -v "$PWD/rag-service/eval:/app/eval" \
+    -v "$PWD/eval_docs:/eval_docs:ro" \
+    rag-service python -Bu eval/run_evaluation.py "$@"
+}
+run_local_evaluation --smoke
+run_local_evaluation
+docker compose -p phase12 down
 ```
 
-## Where Results are Saved
-Results are written in JSON format to `eval/results/latest_run.json` (as well as a timestamped copy). Results are written **incrementally** during the answer generation phase, so if a run is interrupted, partial data is preserved.
+Wait for both health probes to succeed before starting the smoke test. The final command stops the stack and retains its volumes. Each run uses a fresh account. No account credentials are included in the report.
 
-The output contains:
-- An aggregate scorecard (mean scores across all questions)
-- A per-question breakdown (individual metric scores per question)
-- Timing data (generation time, evaluation time, total wall-clock time)
-- Configuration used (model, top_k, max_distance, etc.)
+## Reading the report
 
-## Understanding the Metrics
+The smoke test uses the first question and writes results/smoke.json. The full run replaces [results/latest_run.json](results/latest_run.json) and checkpoints each question. See the status field before quoting any numbers. An interrupted run can remain marked running. A partial run exits with a failure status and reports the number of finite scores per metric.
 
-* **Context Precision:** Measures how relevant the retrieved context chunks are to the user's question, penalizing if irrelevant chunks are ranked higher.
-* **Context Recall:** Measures whether the retrieved context contains all the necessary information to form the ground truth expected answer.
-* **Faithfulness:** Measures whether the generated answer is strictly derived from the retrieved context without hallucinating outside information.
-* **Answer Relevancy:** Measures how directly the generated answer addresses the user's original question without going off-topic.
+The [15 questions](test_questions.json) cover two short documents, Apollo 11 and photosynthesis. The runner calls the application’s retrieval and streaming generation functions directly. It sends the full retrieved text to RAGAS, independent of the shorter citation previews displayed in the UI.
 
-## Performance: Local LLM-as-Judge Trade-off
+For the 12 factual references, RAGAS 0.1.7 computes context precision, context recall, faithfulness and answer relevancy. The local judge uses RAGAS prompts and their expected JSON schemas. Ollama returns structured judgments and RAGAS performs the scoring. Answer relevancy uses three generated questions and local embeddings. Means exclude missing scores. A missing context for a factual question is explicitly flagged.
 
-This project **deliberately** keeps the evaluation harness fully self-hosted rather than outsourcing it to a paid cloud provider (e.g., OpenAI, Anthropic). This is a conscious design decision consistent with USP #3 — the entire system, including quality measurement, runs without external dependencies.
+The other three references ask for abstention. They are excluded from the four means. Check both the exact fallback count and the empty-retrieval count. A differently worded refusal may be appropriate even if it fails exact matching. Read each answer to identify unsupported claims.
 
-### The trade-off
-Local LLM-as-judge evaluation is inherently slower than cloud-API judges. RAGAS evaluates each question across multiple metrics, with each metric requiring one or more LLM reasoning calls. 
+The same small model generates and judges the answers. This can bias the scores. The test set is small, generation can vary across runs, and these results cannot establish enterprise accuracy or guarantee that every claim is supported. The lightweight keyword script is separate from RAGAS.
 
-### Lightweight Evaluation Script (Sanity Check)
-Because the full LLM-judge RAGAS evaluation is slow on local hardware, a secondary script (`run_lightweight_eval.py`) is provided. This script runs a fast, deterministic sanity check on every eval, checking keyword overlap and fact mention rates. **It is separate from and not a substitute for the RAGAS LLM-judge metrics, which remain the primary evaluation.** It simply acts as a fast heuristic to ensure the RAG generation pipeline isn't completely broken before running the expensive RAGAS checks.
+To check the saved benchmark independently, run `python3 rag-service/eval/verify_results.py` from the repository root. It verifies the input hashes, reference order, metric coverage, means and abstention counts without invoking a model.
 
-### Root cause of initial slowness
-The `OLLAMA_KEEP_ALIVE=0` setting (used to relieve memory pressure during normal interactive use) caused the model to be **unloaded from memory after every single request**. This meant each of RAGAS's ~60 judge calls paid the full model cold-load penalty (~2.2GB read from disk) on top of actual inference time.
+## Baseline from 17 December 2026
 
-### Solution applied
-- **`keep_alive=5m`** is set on judge LLM calls during evaluation, keeping the model warm in memory between RAGAS calls. This is scoped to the evaluation script only and does not change the default `OLLAMA_KEEP_ALIVE=0` for normal app usage.
-- **`num_predict=200`** caps the judge's output length to prevent unnecessarily long reasoning chains per evaluation call.
-- **Incremental output** ensures partial results are saved even if a run is interrupted.
+The 306.8-second run produced 48 finite scores. The 12 factual questions averaged 0.965278 for context precision, 1.000000 for context recall, 1.000000 for faithfulness and 0.794519 for answer relevancy.
+
+Manual review found important exceptions.
+
+- Question 10 received 1.0 faithfulness despite inventing environmental.txt in the generated prose. The model copied context formatting and continued into an unrelated question. The source name was absent from the retrieved passages.
+- Nine of the 12 factual queries retrieved text from both documents. Ranking the relevant passage first can still yield high context precision.
+- All three unanswerable queries retrieved passages, so none triggered the empty-context fallback. Questions 13 and 14 supplied outside knowledge about Paris and the Earth–Sun distance. Question 15 appropriately declined in different words. That is one appropriate abstention in three by manual review and zero exact fallback matches.
+
+These observations apply to the baseline and should be reviewed again after rerunning. Prioritize a held-out set of unanswerable questions, retrieval threshold calibration and independent checks of generated claims before treating these scores as evidence of grounding.
