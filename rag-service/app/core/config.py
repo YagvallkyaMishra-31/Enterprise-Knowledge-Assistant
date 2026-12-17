@@ -22,5 +22,30 @@ class Settings:
     RAG_MAX_DISTANCE: float = float(os.getenv("RAG_MAX_DISTANCE", "0.4"))
     OLLAMA_CHAT_MODEL: str = os.getenv("OLLAMA_CHAT_MODEL", "phi3:mini")
 
+    AI_MODE = os.getenv("AI_MODE", "local")
+    GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+    CF_ACCOUNT_ID = os.getenv("CF_ACCOUNT_ID", "")
+    CF_API_TOKEN = os.getenv("CF_API_TOKEN", "")
+
+    @property
+    def embedding_model(self):
+        return CLOUDFLARE_MODEL if self.AI_MODE == "cloud" else "nomic-embed-text"
+
+    def validate(self):
+        import re
+        if self.AI_MODE not in ("local", "cloud"):
+            raise ValueError("AI_MODE must be local or cloud")
+        if self.AI_MODE == "cloud":
+            if not self.GROQ_API_KEY.strip() or not self.CF_API_TOKEN.strip():
+                raise ValueError("Cloud mode requires Groq and Cloudflare credentials")
+            if not re.fullmatch(r"[a-fA-F0-9]{32}", self.CF_ACCOUNT_ID):
+                raise ValueError("Invalid Cloudflare account ID")
+            if len(self.INTERNAL_API_KEY) < 32:
+                raise ValueError("Set a strong internal API key before using cloud mode")
+
+
+CLOUDFLARE_MODEL = "@cf/baai/bge-base-en-v1.5"
+GROQ_MODEL = "openai/gpt-oss-20b"
 
 settings = Settings()
+settings.validate()

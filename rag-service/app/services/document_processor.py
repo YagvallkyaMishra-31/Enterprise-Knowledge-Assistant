@@ -42,9 +42,9 @@ def process_document(document_id: str, user_id: str, file_path: str, attempt_id:
                     embedding = get_embedding(text)
                     cur.execute("""
                         INSERT INTO document_chunks
-                        (document_id, content, chunk_index, embedding, page_number)
-                        VALUES (%s, %s, %s, %s, %s)
-                    """, (document_id, text, index, embedding, page))
+                        (document_id, content, chunk_index, embedding, page_number, embedding_model)
+                        VALUES (%s, %s, %s, %s, %s, %s)
+                    """, (document_id, text, index, embedding, page, settings.embedding_model))
                 cur.execute("""
                     UPDATE documents SET upload_status='READY', updated_at=clock_timestamp(),
                         page_count=%s, failure_reason=NULL

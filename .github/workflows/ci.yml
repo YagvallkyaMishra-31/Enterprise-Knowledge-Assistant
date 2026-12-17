@@ -27,7 +27,7 @@ jobs:
         run: mvn -B verify
 
   check-rag-service:
-    name: RAG service — install & syntax check
+    name: RAG service — syntax and regression tests
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -45,10 +45,10 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      # Compile every .py file under app/ to catch syntax errors and
-      # missing imports that would crash the service on startup.
-      - name: Syntax and import check
-        run: python -m py_compile app/main.py && find app -name '*.py' -exec python -m py_compile {} +
+      - name: Check syntax and run offline tests
+        run: |
+          python -m compileall -q app
+          python -m unittest discover -s tests -v
 
   test-frontend:
     name: Frontend — install & build

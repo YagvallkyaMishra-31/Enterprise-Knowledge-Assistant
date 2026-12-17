@@ -1,0 +1,28 @@
+{
+    admin off
+    auto_https off
+}
+:{$PORT:10000} {
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        X-Frame-Options DENY
+    }
+    @demo path /api/demo /api/demo/ask/* /api/health
+    handle @demo {
+        reverse_proxy 127.0.0.1:8080 {
+            flush_interval -1
+            header_up -Authorization
+        }
+    }
+    handle /api/* {
+        respond 404
+    }
+    handle /internal/* {
+        respond 404
+    }
+    handle {
+        root * /app/public
+        file_server
+    }
+}

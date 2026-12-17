@@ -16,13 +16,13 @@ class GroundingTests(unittest.TestCase):
         self.assertTrue(supported("Emerald-42", "The access code is Emerald-42."))
         self.assertFalse(supported("Paris is the capital of France.", "The capital of France is unknown."))
 
-    @patch("app.core.generation.httpx.stream")
+    @patch("app.core.providers.httpx.stream")
     def test_no_evidence_skips_ollama(self, stream):
         self.assertEqual(generate_answer("When?", []), FALLBACK)
         self.assertEqual(json.loads(next(generate_answer_stream("When?", [])))["text"], FALLBACK)
         stream.assert_not_called()
 
-    @patch("app.core.generation.httpx.stream")
+    @patch("app.core.providers.httpx.stream")
     def test_unverified_content_never_streams(self, stream):
         response = stream.return_value.__enter__.return_value
         for text, expected in [
@@ -40,7 +40,7 @@ class GroundingTests(unittest.TestCase):
 
     @patch("app.api.internal.retrieve_chunks", return_value=CHUNKS)
     @patch("app.services.rag_query_service.retrieve_chunks", return_value=CHUNKS)
-    @patch("app.core.generation.httpx.stream")
+    @patch("app.core.providers.httpx.stream")
     def test_related_but_insufficient_evidence(self, stream, *_):
         response = stream.return_value.__enter__.return_value
         response.iter_lines.return_value = [
