@@ -93,8 +93,7 @@ export default function DocumentsPage() {
     }
   }, [token, revision])
 
-  async function handleUpload(e) {
-    const file = e.target.files?.[0]
+  async function handleUpload(file) {
     if (!file) return
     setUploading(true)
     setError(null)
@@ -155,7 +154,7 @@ export default function DocumentsPage() {
   }
 
   return (
-    <div className="h-dvh flex flex-col md:flex-row bg-[#fbfbfb]">
+    <div className="h-dvh flex flex-col md:flex-row bg-[#f5f7f4]">
       {/* ── Sidebar ── */}
       <button type="button" className="md:hidden bg-white border-b px-4 py-3 text-left text-sm font-semibold text-teal-800"
         aria-expanded={menuOpen} aria-controls="workspace-menu" onClick={() => setMenuOpen(open => !open)}>
@@ -164,7 +163,7 @@ export default function DocumentsPage() {
       <aside id="workspace-menu" className={`${menuOpen ? 'flex' : 'hidden'} md:flex w-full md:w-[260px] max-h-[65dvh] md:max-h-none overflow-y-auto shrink-0 bg-white border-r border-[#e5e5e5] flex-col`}>
         {/* Sidebar header */}
         <div className="h-[52px] shrink-0 flex items-center gap-2.5 px-4 border-b border-[#e5e5e5]">
-          <div className="w-7 h-7 rounded-md bg-[#0f766e] flex items-center justify-center">
+          <div className="w-7 h-7 rounded-md bg-[#103d3b] flex items-center justify-center">
             <BookOpen size={14} className="text-white" strokeWidth={2.2} />
           </div>
           <span className="text-[13px] font-semibold text-[#1a1a1a] tracking-tight">
@@ -205,23 +204,24 @@ export default function DocumentsPage() {
       {/* ── Main ── */}
       <main className="flex-1 min-w-0 overflow-auto p-4 md:p-8">
         <div className="max-w-4xl mx-auto">
-          {import.meta.env.VITE_DEMO === 'true' && <p className="rounded-lg bg-teal-50 text-teal-900 p-4 text-sm mb-5">
-            Beta · Use non-sensitive samples only. Up to 5 files, 1 MiB and 20 PDF pages per file. Documents expire after seven days. Deleting a file also removes answers citing it. Cloudflare and Groq may process document content and questions.
-          </p>}
           {/* Page header */}
           <div className="flex flex-wrap gap-3 items-end justify-between mb-6">
             <div>
-              <h2 className="text-[20px] font-semibold text-[#1a1a1a] tracking-tight">Documents</h2>
-              <p className="text-[13px] text-[#737373] mt-1">Upload text or PDF files to build your searchable knowledge base.</p>
+              <h1 className="text-3xl font-semibold text-[#103d3b] tracking-tight">Documents</h1>
+              <p className="text-[13px] text-[#737373] mt-1">Upload PDF, TXT or Markdown files to ask questions about them.</p>
             </div>
             <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading || full || loading || !!loadError}
               className="btn-primary text-[13px] disabled:opacity-50">
               {uploading ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
               {uploading ? 'Uploading…' : full ? 'File limit reached' : 'Upload file'}
             </button>
-            <input ref={fileRef} type="file" accept=".pdf,.txt,.md" onChange={handleUpload} className="hidden" />
+            <input ref={fileRef} type="file" accept=".pdf,.txt,.md" onChange={e => handleUpload(e.target.files?.[0])} className="hidden" />
           </div>
 
+          {hosted && <details className="rounded-xl border border-[#d3e4d9] bg-[#edf5ee] text-teal-900 px-4 py-3 text-sm mb-5">
+            <summary className="cursor-pointer font-medium">Sample files only · Limits and privacy</summary>
+            <p className="mt-2 leading-relaxed">Up to 1 MiB per file. Files expire after seven days. Cloudflare and Groq may process documents and questions. Limit of five files and 20 pages per PDF. Deleting a file also removes answers citing it.</p>
+          </details>}
           <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm text-gray-600 mb-4">
             {loading ? 'Loading documents…' : loadError && !docs.length ? 'Library unavailable' :
               <span>{docs.length}{hosted && ' / 5'} files · {ready} ready for chat</span>}
@@ -245,19 +245,23 @@ export default function DocumentsPage() {
                 {[1, 2, 3].map(i => <div key={i} className="skeleton h-10 w-full" />)}
               </div>
             ) : loadError && !docs.length ? null : docs.length === 0 ? (
-              <div className="py-16 text-center">
-                <div className="w-12 h-12 rounded-xl bg-white border border-[#e5e5e5] shadow-sm flex items-center justify-center mx-auto mb-4">
-                  <FileText size={20} className="text-[#ccc]" />
+              <div className="py-12 px-5 text-center">
+                <div className="w-14 h-14 rounded-2xl bg-[#edf5ee] flex items-center justify-center mx-auto mb-4">
+                  <FileText size={26} strokeWidth={1.6} className="text-teal-800" />
                 </div>
-                <p className="text-[14px] font-medium text-[#525252] mb-1.5">No documents yet</p>
-                <p className="text-[13px] text-[#999] max-w-sm mx-auto leading-relaxed">
-                  Upload a .pdf, .txt, or .md file to start building your knowledge base. You can then ask questions about their content.
+                <h2 className="text-lg font-semibold text-[#103d3b] mb-2">No documents yet</h2>
+                <p className="text-sm text-[#52655e] max-w-sm mx-auto leading-relaxed">
+                  Upload your first file or try a fictional leave policy. Once it’s ready, ask how many days of leave employees receive.
                 </p>
+                <button id="upload-sample" type="button" disabled={uploading} className="mt-5 text-sm font-semibold text-teal-800 border border-teal-800/30 hover:bg-teal-50 rounded-lg px-4 py-2.5 disabled:opacity-50"
+                  onClick={() => handleUpload(new File(['Northwind Studio employees receive 24 days of paid leave each year.'], 'Sample leave policy.txt', { type: 'text/plain' }))}>
+                  Upload sample policy
+                </button>
               </div>
             ) : (
               <table className="block md:table w-full text-[13px]">
                 <thead className="hidden md:table-header-group">
-                  <tr className="text-left text-[11px] font-medium text-[#999] uppercase tracking-wider border-b border-[#f0f0f0]">
+                  <tr className="text-left text-[11px] font-medium text-[#63716d] uppercase tracking-wider border-b border-[#f0f0f0]">
                     <th className="px-5 py-3">Name</th>
                     <th className="px-5 py-3">Size</th>
                     <th className="px-5 py-3">Status</th>
@@ -267,18 +271,18 @@ export default function DocumentsPage() {
                 </thead>
                 <tbody className="block md:table-row-group">
                   {docs.map((doc, i) => (
-                    <tr key={doc.id} className={`grid grid-cols-2 md:table-row border-b border-[#f5f5f5] last:border-0 hover:bg-[#fafafa] transition-colors ${i % 2 === 0 ? '' : 'bg-[#fcfcfc]'}`}>
+                    <tr key={doc.id} className={`grid grid-cols-[1fr_auto] md:table-row items-center border-b border-[#f5f5f5] last:border-0 hover:bg-[#fafafa] transition-colors ${i % 2 === 0 ? '' : 'bg-[#fcfcfc]'}`}>
                       <td className="col-span-2 px-5 py-3 flex items-center gap-2.5">
-                        <div className="w-7 h-7 rounded-md bg-[#f7f7f8] flex items-center justify-center shrink-0">
-                          <FileText size={13} className="text-[#999]" />
+                        <div className="w-7 h-7 rounded-md bg-[#f5f7f4] flex items-center justify-center shrink-0">
+                          <FileText size={13} className="text-[#63716d]" />
                         </div>
                         <span className="text-[#1a1a1a] font-medium truncate max-w-xs min-w-0">{doc.filename}</span>
                       </td>
-                      <td className="col-span-2 px-5 py-3 text-[#737373]">{formatSize(doc.fileSizeBytes)}</td>
-                      <td className="col-span-2 px-5 py-3" aria-live="polite">
+                      <td className="px-5 py-1 md:py-3 text-[#63716d]">{formatSize(doc.fileSizeBytes)}</td>
+                      <td className="px-5 py-1 md:py-3" aria-live="polite">
                         <StatusBadge status={doc.uploadStatus} />
                         {doc.pageCount && <span className="ml-2 text-xs">{doc.pageCount} pages</span>}
-                        {doc.failureReason && <p className="mt-1 text-xs text-red-700">{doc.failureReason}</p>}
+                        {doc.failureReason && <p className="mt-1 text-xs text-red-700 max-w-[150px] md:max-w-none">{doc.failureReason}</p>}
                         {doc.retryable && (
                           <button onClick={() => handleRetry(doc.id)} disabled={retryId !== null}
                             className="mt-1 block text-xs font-medium text-[#0f766e] hover:underline">
@@ -287,12 +291,12 @@ export default function DocumentsPage() {
                         )}
                       </td>
                       <td className="px-5 py-3 text-[#737373]">{formatDate(doc.createdAt)}</td>
-                      <td className="px-5 py-3">
+                      <td className="px-5 py-1 md:py-3 text-right">
                         <button
                           onClick={() => handleDelete(doc)}
                           disabled={deleteId !== null}
                           aria-label={`Delete ${doc.filename}`}
-                          className="text-gray-500 hover:text-[#dc2626] disabled:opacity-30 transition-colors p-1 rounded"
+                          className="text-gray-500 hover:text-[#dc2626] disabled:opacity-30 transition-colors p-3 md:p-2 rounded-lg hover:bg-red-50"
                           title="Delete document"
                         >
                           {deleteId === doc.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}

@@ -39,6 +39,10 @@ try {
   for (const [field, value] of Object.entries({
     'reg-name': user.fullName, 'reg-email': email, 'reg-password': password,
   })) await page.type('#' + field, value)
+  await page.click('[aria-label="Show password"]')
+  assert.equal(await page.$eval('#reg-password', el => el.type), 'text')
+  await page.click('[aria-label="Hide password"]')
+  assert.equal(await page.$eval('#reg-password', el => el.type), 'password')
   await page.click('#consent')
   const registration = page.waitForResponse(r => r.url() === base + '/auth/register')
   await page.click('button[type=submit]')
@@ -47,6 +51,7 @@ try {
   token = (await registered.json()).accessToken
   assert.ok(token)
   await page.waitForSelector('#login-email')
+  assert.ok(await page.evaluate(() => document.body.innerText.includes('Account created')))
   await page.type('#login-email', email)
   await page.type('#login-password', password)
   let simulateOutage = true
@@ -86,12 +91,15 @@ try {
   await selectFile('')
   await page.waitForFunction(() => document.body.innerText.includes('non-empty'))
   const uploaded = page.waitForResponse(r => r.url() === base + '/documents' && r.request().method() === 'POST')
-  await selectFile('Northwind Studio employees receive 24 days of paid leave each year.')
+  const sample = hosted || process.argv.includes('--sample')
+  if (sample) await page.click('#upload-sample')
+  else await selectFile('Northwind Studio employees receive 24 days of paid leave each year.')
   const upload = await uploaded
   assert.equal(upload.status(), 201)
   const document = await upload.json()
   await page.waitForFunction(() => window.document.body.innerText.includes('1 ready for chat'), { timeout: 120000 })
-  const remove = '[aria-label="Delete sample.txt"]'
+  assert.equal(document.filename, sample ? 'Sample leave policy.txt' : 'sample.txt')
+  const remove = `[aria-label="Delete ${document.filename}"]`
   const dialog = new Promise(resolve => page.once('dialog', async d => {
     await d.dismiss()
     resolve(d.message())
@@ -115,7 +123,18 @@ try {
     assert.equal((await restored.json()).uploadStatus, 'READY')
     console.log('PASS old token rejected and indexed document restored after replacement')
   }
-  const session = await (await api('/chat/sessions', 'POST', { title: 'Release check' })).json()
+  let session
+  if (sample && !process.argv.includes('--pause-for-restart')) {
+    await page.locator('::-p-text(Ask a question)').click()
+    const created = page.waitForResponse(r => r.url() === base + '/chat/sessions' && r.request().method() === 'POST')
+    await page.locator('::-p-text(New conversation)').click()
+    session = await (await created).json()
+    await page.waitForSelector('[aria-label="Send question"]')
+    assert.ok(await page.$eval('[aria-label="Send question"]', el => el.getBoundingClientRect().right <= innerWidth))
+    console.log('PASS mobile chat shortcut and composer')
+  } else {
+    session = await (await api('/chat/sessions', 'POST', { title: 'Release check' })).json()
+  }
   const path = '/chat/sessions/' + session.id
   const response = await api(path + '/ask', 'POST', { question: 'How many days of paid leave do employees receive each year?' })
   assert.equal(response.status, 200)
