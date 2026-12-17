@@ -4,13 +4,21 @@ function authHeaders(token) {
   return { Authorization: `Bearer ${token}` }
 }
 
-export async function listDocuments(token) {
-  const res = await fetch(BASE, { headers: authHeaders(token) })
-  if (!res.ok) throw new Error(`Failed to list documents (${res.status})`)
+export async function listDocuments(token, signal) {
+  const res = await fetch(BASE, { headers: authHeaders(token), signal })
+  if (res.status === 401) throw new Error('Your session ended. Sign out and sign in again.')
+  if (!res.ok) throw new Error('Could not load your documents. Please try again.')
   return res.json()
 }
 
+export function validateUpload(file, hosted) {
+  if (!/\.(pdf|txt|md)$/i.test(file.name)) throw new Error('Choose a PDF, TXT or MD file.')
+  if (!file.size) throw new Error('Select a non-empty file.')
+  if (hosted && file.size > 1048576) throw new Error('Choose a file no larger than 1 MiB.')
+}
+
 export async function uploadDocument(token, file) {
+  validateUpload(file, import.meta.env?.VITE_DEMO === 'true')
   const form = new FormData()
   form.append('file', file)
   const res = await fetch(BASE, {
@@ -19,7 +27,8 @@ export async function uploadDocument(token, file) {
     body: form,
   })
   if (res.status === 409) throw new Error('This file is already in your documents.')
-  if (res.status === 400 && !file.size) throw new Error('Select a non-empty file.')
+  if (res.status === 413) throw new Error('The file exceeds the upload size limit.')
+  if (res.status === 429) throw new Error('Upload limit reached. Check your file count or try again later.')
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
     throw new Error(err.message || `Upload failed (${res.status})`)

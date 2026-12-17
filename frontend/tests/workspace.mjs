@@ -49,11 +49,25 @@ try {
   await page.waitForSelector('#login-email')
   await page.type('#login-email', email)
   await page.type('#login-password', password)
+  let simulateOutage = true
+  await page.setRequestInterception(true)
+  page.on('request', request => {
+    if (simulateOutage && request.method() === 'GET' && request.url() === base + '/documents') {
+      return request.respond({ status: 503, body: '' })
+    }
+    return request.continue()
+  })
   const login = page.waitForResponse(r => r.url() === base + '/auth/login')
   await page.click('button[type=submit]')
   const signedIn = await login
   assert.equal(signedIn.status(), 200)
   token = (await signedIn.json()).accessToken
+  await page.waitForFunction(() => document.body.innerText.includes('Library unavailable'))
+  assert.equal(await page.evaluate(() => document.body.innerText.includes('No documents yet')), false)
+  simulateOutage = false
+  await page.click('[role="alert"] button')
+  await page.waitForFunction(() => document.body.innerText.includes('No documents yet'))
+  console.log('PASS simulated outage distinguished from empty library and recovered on retry')
   await page.waitForSelector('input[type=file]')
   const menu = '[aria-controls="workspace-menu"]'
   await page.click(menu)
@@ -62,17 +76,44 @@ try {
   await page.waitForSelector('#workspace-menu', { hidden: true })
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   console.log('PASS mobile registration without a code, login and workspace menu')
-  const form = new FormData()
-  form.append('file', new Blob(['Northwind Studio employees receive 24 days of paid leave each year.']), 'sample.txt')
-  const upload = await api('/documents', 'POST', form)
-  assert.equal(upload.status, 201)
+  await page.waitForFunction(() => document.body.innerText.includes('No documents yet'))
+  const selectFile = text => page.$eval('input[type=file]', (input, content) => {
+    const files = new DataTransfer()
+    files.items.add(new File([content], 'sample.txt', { type: 'text/plain' }))
+    input.files = files.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  }, text)
+  await selectFile('')
+  await page.waitForFunction(() => document.body.innerText.includes('non-empty'))
+  const uploaded = page.waitForResponse(r => r.url() === base + '/documents' && r.request().method() === 'POST')
+  await selectFile('Northwind Studio employees receive 24 days of paid leave each year.')
+  const upload = await uploaded
+  assert.equal(upload.status(), 201)
   const document = await upload.json()
-  for (let i = 0; i < 60; i++) {
-    const current = await (await api('/documents/' + document.id)).json()
-    if (current.uploadStatus === 'READY') break
-    assert.notEqual(current.uploadStatus, 'FAILED')
-    assert.ok(i < 59, 'Indexing timed out')
-    await new Promise(resolve => setTimeout(resolve, 1000))
+  await page.waitForFunction(() => window.document.body.innerText.includes('1 ready for chat'), { timeout: 120000 })
+  const remove = '[aria-label="Delete sample.txt"]'
+  const dialog = new Promise(resolve => page.once('dialog', async d => {
+    await d.dismiss()
+    resolve(d.message())
+  }))
+  await page.click(remove)
+  assert.match(await dialog, /Answers citing/)
+  assert.ok(await page.$eval(remove, el => el.getBoundingClientRect().right <= innerWidth))
+  assert.equal((await api('/documents/' + document.id)).status, 200)
+  console.log('PASS empty file rejected, mobile upload ready, deletion cancelled')
+  if (!hosted && process.argv.includes('--pause-for-restart')) {
+    console.log('REPLACE TEST CONTAINER')
+    await new Promise(resolve => process.stdin.once('data', resolve))
+    process.stdin.pause()
+    assert.equal((await api('/documents')).status, 401)
+    token = null
+    const fresh = await api('/auth/login', 'POST', { email, password })
+    assert.equal(fresh.status, 200)
+    token = (await fresh.json()).accessToken
+    const restored = await api('/documents/' + document.id)
+    assert.equal(restored.status, 200)
+    assert.equal((await restored.json()).uploadStatus, 'READY')
+    console.log('PASS old token rejected and indexed document restored after replacement')
   }
   const session = await (await api('/chat/sessions', 'POST', { title: 'Release check' })).json()
   const path = '/chat/sessions/' + session.id

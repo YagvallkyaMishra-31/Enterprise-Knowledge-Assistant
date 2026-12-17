@@ -40,3 +40,7 @@ The browser keeps credentials in memory and clears the session at access-token e
 ## Workspace acceptance
 
 Run `node frontend/tests/workspace.mjs --disabled` against the combined container with WORKSPACE_ENABLED unset. Then restart with WORKSPACE_ENABLED=true and run the same command without flags. Verify code-free mobile signup and the collapsible menu. For the live service use `--hosted` instead. This consumes one registration, upload and question using synthetic data. Check for a cited 24-day answer, removal of the cited history and rejection of the deleted account token. Verify the public handbook separately.
+
+### Document recovery after application replacement
+
+With Docker, local Ollama, frontend dependencies and port 10000 available, run `bash infra/test-workspace-restart.sh`. It creates an isolated database and a 512 MiB application container, simulates a failed document list in the browser, retries, uploads sample text and cancels deletion. It replaces the app container while keeping the database, checks that the old token fails, signs in again and requires a correct answer citing the original document ID. It deletes the test account and tears down its own stack. This checks application replacement only. Database backup restoration is a separate exercise.
