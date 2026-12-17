@@ -18,11 +18,11 @@ export async function loginUser(email, password) {
   return res.json()
 }
 
-export async function registerUser(email, password, fullName, invitation, consent) {
+export async function registerUser(email, password, fullName, consent) {
   const res = await fetch(`${BASE}/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password, fullName, invitation, consent }),
+    body: JSON.stringify({ email, password, fullName, consent }),
   })
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))

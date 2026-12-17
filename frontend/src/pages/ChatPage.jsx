@@ -83,6 +83,7 @@ function MessageBubble({ role, text, sources, isStreaming }) {
 
 /* ── Main Chat Page ── */
 export default function ChatPage() {
+  const [menuOpen, setMenuOpen] = useState(false)
   const { token, logout } = useAuth()
   const { sessionId } = useParams()
   const navigate = useNavigate()
@@ -198,9 +199,13 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="h-screen flex bg-[#f7f7f8]">
+    <div className="h-dvh flex flex-col md:flex-row bg-[#f7f7f8]">
       {/* ── Sidebar ── */}
-      <aside className="w-[260px] shrink-0 bg-white border-r border-[#e5e5e5] flex flex-col">
+      <button type="button" className="md:hidden bg-white border-b px-4 py-3 text-left text-sm font-semibold text-teal-800"
+        aria-expanded={menuOpen} aria-controls="workspace-menu" onClick={() => setMenuOpen(open => !open)}>
+        {menuOpen ? 'Close menu' : '☰  Workspace menu'}
+      </button>
+      <aside id="workspace-menu" className={`${menuOpen ? 'flex' : 'hidden'} md:flex w-full md:w-[260px] max-h-[65dvh] md:max-h-none overflow-y-auto shrink-0 bg-white border-r border-[#e5e5e5] flex-col`}>
         {/* Sidebar header */}
         <div className="h-[52px] shrink-0 flex items-center gap-2.5 px-4 border-b border-[#e5e5e5]">
           <div className="w-7 h-7 rounded-md bg-[#0f766e] flex items-center justify-center">
@@ -214,7 +219,7 @@ export default function ChatPage() {
         {/* New chat button */}
         <div className="px-3 pt-3">
           <button
-            onClick={handleNewSession}
+            onClick={() => { setMenuOpen(false); handleNewSession() }}
             disabled={creatingSess}
             className="w-full flex items-center justify-center gap-1.5 btn-primary text-[13px] h-[36px]"
           >
@@ -233,7 +238,7 @@ export default function ChatPage() {
             sessions.map(s => (
               <button
                 key={s.id}
-                onClick={() => navigate(`/chat/${s.id}`)}
+                onClick={() => { setMenuOpen(false); navigate(`/chat/${s.id}`) }}
                 className={`w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-lg text-[13px] transition-colors ${
                   s.id === sessionId
                     ? 'bg-[#f0fdfa] text-[#0f766e] font-medium'
@@ -267,7 +272,7 @@ export default function ChatPage() {
       </aside>
 
       {/* ── Main Chat Area ── */}
-      <main className="flex-1 flex flex-col min-w-0">
+      <main className="flex-1 flex flex-col min-w-0 min-h-0">
         {!sessionId ? (
           <div className="flex-1 flex items-center justify-center">
             <div className="text-center max-w-sm">

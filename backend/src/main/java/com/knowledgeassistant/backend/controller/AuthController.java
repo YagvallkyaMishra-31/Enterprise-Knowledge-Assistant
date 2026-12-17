@@ -29,7 +29,7 @@ public class AuthController {
 
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
-        policy.ifPresent(p -> p.checkInvitation(request.invitation(), request.consent()));
+        policy.ifPresent(p -> p.checkRegistration(request.consent()));
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));
     }
 

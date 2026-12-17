@@ -39,4 +39,4 @@ The browser keeps credentials in memory and clears the session at access-token e
 
 ## Workspace acceptance
 
-Run `node frontend/tests/workspace.mjs --disabled` against the combined container without the invitation setting. Then enable the digest, store the matching code in the ignored owner-only file `.workspace-private/invitation.txt`, and run the same command without flags. For the live service use `--hosted` instead. This consumes one registration, upload and question using synthetic data. Check for a cited 24-day answer, removal of the cited history and rejection of the deleted account token. Verify the public handbook separately.
+Run `node frontend/tests/workspace.mjs --disabled` against the combined container with WORKSPACE_ENABLED unset. Then restart with WORKSPACE_ENABLED=true and run the same command without flags. Verify code-free mobile signup and the collapsible menu. For the live service use `--hosted` instead. This consumes one registration, upload and question using synthetic data. Check for a cited 24-day answer, removal of the cited history and rejection of the deleted account token. Verify the public handbook separately.
