@@ -40,10 +40,10 @@ function CitationBlock({ sources }) {
         {items.map((src, i) => (
           <li key={i} className="text-[12px] text-[#374151] flex items-start gap-1.5">
             <ChevronRight size={11} className="mt-0.5 shrink-0 text-[#0f766e] opacity-60" />
-            <span>
-              {src.documentName && <span className="font-medium">{src.documentName}</span>}
-              {src.chunkText && <span className="text-[#6b7280] ml-1">— {src.chunkText.slice(0, 150)}{src.chunkText.length > 150 ? '…' : ''}</span>}
-              {!src.chunkText && !src.documentName && <span className="text-[#6b7280]">{JSON.stringify(src).slice(0, 150)}</span>}
+            <span className="min-w-0 break-words">
+              <span className="font-medium">{src.filename || src.documentName || 'Document'}</span>
+              {src.pageNumber != null && <span> · p. {src.pageNumber}</span>}
+              {src.chunkText && <span className="text-[#6b7280] ml-1">— {src.chunkText}</span>}
             </span>
           </li>
         ))}
