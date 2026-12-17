@@ -10,7 +10,7 @@ from app.core.config import settings
 from app.services.document_processor import process_document
 from app.services.rag_query_service import execute_rag_query, format_sources
 from app.core.retrieval import retrieve_chunks
-from app.core.generation import generate_answer_stream
+from app.core.generation import FALLBACK, generate_answer_stream
 
 logger = logging.getLogger(__name__)
 
@@ -103,11 +103,16 @@ def handle_query_stream(
                 max_distance=settings.RAG_MAX_DISTANCE
             )
             
-            yield json.dumps({"type": "sources", "sources": format_sources(chunks)}) + "\n"
-            
-            for token_line in generate_answer_stream(request.question, chunks):
+            for index, token_line in enumerate(generate_answer_stream(request.question, chunks)):
+                event = json.loads(token_line)
+                if event["type"] == "error":
+                    yield token_line
+                    return
+                if index == 0:
+                    sources = [] if event["text"] == FALLBACK else format_sources(chunks)
+                    yield json.dumps({"type": "sources", "sources": sources}) + "\n"
                 yield token_line
-                
+
             yield json.dumps({"type": "done"}) + "\n"
             
         except Exception as e:

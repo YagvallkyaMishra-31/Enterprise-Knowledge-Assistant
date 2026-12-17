@@ -19,7 +19,7 @@ class Settings:
     UPLOAD_ROOT_PATH: str = os.getenv("UPLOAD_ROOT_PATH", "/app/uploads")
     
     RAG_TOP_K: int = int(os.getenv("RAG_TOP_K", "5"))
-    RAG_MAX_DISTANCE: float = float(os.getenv("RAG_MAX_DISTANCE", "0.6"))
+    RAG_MAX_DISTANCE: float = float(os.getenv("RAG_MAX_DISTANCE", "0.4"))
     OLLAMA_CHAT_MODEL: str = os.getenv("OLLAMA_CHAT_MODEL", "phi3:mini")
 
 
