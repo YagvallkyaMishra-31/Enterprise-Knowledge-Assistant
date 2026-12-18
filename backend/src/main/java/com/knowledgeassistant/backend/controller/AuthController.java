@@ -28,6 +28,7 @@ public class AuthController {
     }
 
     @PostMapping("/register")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
         policy.ifPresent(p -> p.checkRegistration(request.consent()));
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));

@@ -24,6 +24,7 @@ export async function registerUser(email, password, fullName, consent, code) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password, fullName, consent, code }),
   })
+  if (res.status === 429) throw new Error('Signup limit reached. Try again in a minute. If the daily limit is full, try after midnight UTC.')
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
     let msg = err.message || err.error || `Registration failed (${res.status})`

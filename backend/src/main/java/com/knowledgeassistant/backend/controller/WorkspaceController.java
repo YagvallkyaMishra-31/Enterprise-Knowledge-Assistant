@@ -121,7 +121,7 @@ public class WorkspaceController {
                            count(*) FILTER (WHERE helpful=false) AS negative FROM qa_pairs
                     """), "requests", metrics.summary(), "daily", db.queryForList("""
             SELECT bucket, requests FROM workspace_usage
-            WHERE bucket IN ('signup','daily-question','upload','session')
+            WHERE bucket IN ('registrations','daily-question','upload','session')
               AND period=date_trunc('day',now(),'UTC')
             """), "storage", db.queryForMap("""
             SELECT count(*) AS files, coalesce(sum(octet_length(content)),0) AS bytes,

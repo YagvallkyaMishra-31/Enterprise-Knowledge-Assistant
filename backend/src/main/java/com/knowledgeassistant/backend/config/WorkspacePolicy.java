@@ -55,7 +55,7 @@ public class WorkspacePolicy implements WebMvcConfigurer, HandlerInterceptor {
                 || com.knowledgeassistant.backend.controller.EmailVerificationController.class.isAssignableFrom(method.getBeanType())) {
             reserve("mail-minute", "minute", 4);
             reserve("mail-day", "day", 30);
-        } else if (method.getBeanType() == AuthController.class) {
+        } else if (AuthController.class.isAssignableFrom(method.getBeanType())) {
             if (!"logout".equals(method.getMethod().getName())) reserve("auth", "minute", 15);
         } else if (method.getBeanType() == ChatController.class) {
             reserve("ask:" + id, "day", 12);
@@ -72,7 +72,18 @@ public class WorkspacePolicy implements WebMvcConfigurer, HandlerInterceptor {
 
     public void checkRegistration(boolean consent) {
         if (!consent) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cloud processing consent required");
-        reserve("signup", "day", 10);
+        // The old signup bucket counted attempts. Seed once from accounts that
+        // still exist today. Subsequent deletions never refund a registration.
+        db.update("""
+                INSERT INTO workspace_usage(bucket, period, requests)
+                SELECT 'registrations', date_trunc('day', now(), 'UTC'), count(*)::integer
+                FROM users WHERE created_at >= date_trunc('day', now(), 'UTC')
+                  AND email <> 'sample@example.invalid'
+                ON CONFLICT (bucket, period) DO NOTHING
+                """);
+        // Joins the registration transaction. An invalid code or duplicate
+        // rolls back this slot while the per-minute auth limit still applies.
+        reserve("registrations", "day", 10);
     }
 
     private void reserve(String bucket, String unit, int limit) {
