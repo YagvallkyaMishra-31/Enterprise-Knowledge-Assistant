@@ -131,7 +131,11 @@ try {
     session = await (await created).json()
     await page.waitForSelector('[aria-label="Send question"]')
     assert.ok(await page.$eval('[aria-label="Send question"]', el => el.getBoundingClientRect().right <= innerWidth))
-    console.log('PASS mobile chat shortcut and composer')
+    await page.click('main details summary')
+    await page.waitForFunction(() => document.querySelector('[aria-label="Search in"]').options.length > 1)
+    await page.select('[aria-label="Search in"]', document.id)
+    await page.click('main details summary')
+    console.log('PASS mobile chat shortcut, file selector and composer')
   } else {
     session = await (await api('/chat/sessions', 'POST', { title: 'Release check' })).json()
   }

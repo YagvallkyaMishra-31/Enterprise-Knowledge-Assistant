@@ -8,8 +8,8 @@ from statistics import mean
 HERE = Path(__file__).resolve().parent
 
 
-def verify():
-    data = json.loads((HERE / "results/latest_run.json").read_text())
+def verify(report="latest_run.json"):
+    data = json.loads((HERE / "results" / report).read_text())
     questions = HERE / "test_questions.json"
     docs = HERE.parents[1] / "eval_docs"
     for path in [questions, docs / "apollo11.txt", docs / "photosynthesis.txt"]:
@@ -41,3 +41,4 @@ def verify():
 
 if __name__ == "__main__":
     verify()
+    verify("candidate.json")

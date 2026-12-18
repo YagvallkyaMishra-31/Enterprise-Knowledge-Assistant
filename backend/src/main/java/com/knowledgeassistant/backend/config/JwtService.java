@@ -33,7 +33,12 @@ public class JwtService {
     }
 
     public String generateToken(String username, String userId) {
+        return generateToken(username,userId,0);
+    }
+
+    public String generateToken(String username, String userId, int epoch) {
         Map<String, Object> extraClaims = new HashMap<>();
+        extraClaims.put("epoch", epoch);
         extraClaims.put("userId", userId);
         return buildToken(extraClaims, username, jwtExpiration);
     }

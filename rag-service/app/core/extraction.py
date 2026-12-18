@@ -12,10 +12,16 @@ class ExtractionError(Exception):
 def extract_pages(path: Path, original: bytes | None = None) -> list[str]:
     try:
         if path.suffix.lower() in (".txt", ".md"):
-            return [(path.read_bytes() if original is None else original).decode("utf-8-sig")]
+            data = path.read_bytes() if original is None else original
+            if b"\x00" in data or data.startswith(b"%PDF-"):
+                raise ExtractionError("Choose a plain UTF-8 text file.")
+            return [data.decode("utf-8-sig")]
         if path.suffix.lower() != ".pdf":
             raise ExtractionError("Upload a PDF, TXT or Markdown file.")
         with (path.open("rb") if original is None else BytesIO(original)) as source:
+            if b"%PDF-" not in source.read(1024):
+                raise ExtractionError("Cannot read the PDF. Check the file and upload it again.")
+            source.seek(0)
             reader = pypdf.PdfReader(source)
             if reader.is_encrypted:
                 raise ExtractionError("Upload an unlocked copy of this PDF.")

@@ -99,7 +99,9 @@ def run(limit):
                   top_k=settings.RAG_TOP_K, max_distance=settings.RAG_MAX_DISTANCE,
                   judge="Same local model, RAGAS prompts with Ollama JSON schemas",
                   per_question=rows)
-    out = HERE / "results" / ("smoke.json" if limit else "latest_run.json")
+    report["ranking"] = "cosine + English lexical reranking"
+    out = HERE / "results" / ("smoke.json" if limit else
+                              "candidate.json" if os.getenv("EVAL_CANDIDATE") == "1" else "latest_run.json")
     out.parent.mkdir(exist_ok=True)
 
     def save():

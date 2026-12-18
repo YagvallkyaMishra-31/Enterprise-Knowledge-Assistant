@@ -5,5 +5,5 @@ package com.knowledgeassistant.backend.dto.chat;
  *
  * @param title Optional title for the chat session. If omitted, a default title is generated.
  */
-public record CreateSessionRequest(String title) {
+public record CreateSessionRequest(@jakarta.validation.constraints.Size(max=120) String title) {
 }

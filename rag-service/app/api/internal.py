@@ -2,7 +2,8 @@
 
 from fastapi import APIRouter, Header, HTTPException, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from uuid import UUID
 import logging
 import json
 
@@ -25,6 +26,9 @@ class ProcessDocumentRequest(BaseModel):
 class QueryRequest(BaseModel):
     userId: str
     question: str
+    documentIds: list[UUID] = Field(default_factory=list, max_length=2)
+    previous: str = Field(default="", max_length=1500)
+    workspace: bool = False
 
 @router.post("/process-document")
 def handle_process_document(
@@ -46,7 +50,7 @@ def handle_process_document(
         process_document(request.documentId, request.userId, request.filePath, request.attemptId)
         return {"status": "success", "message": "Document processed successfully"}
     except Exception as e:
-        logger.error(f"Error processing document: {str(e)}")
+        logger.error("Processing failed (%s)", type(e).__name__)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Document processing failed"
@@ -68,14 +72,16 @@ def handle_query(
             detail="Invalid internal API key"
         )
         
+    if request.documentIds or request.previous or request.workspace:
+        raise HTTPException(status_code=422, detail="Use query-stream for workspace options")
     try:
         response = execute_rag_query(request.userId, request.question)
         return response
     except Exception as e:
-        logger.error(f"Error executing RAG query: {str(e)}")
+        logger.error("Query failed (%s)", type(e).__name__)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Query failed: {str(e)}"
+            detail="Could not complete this question"
         )
 
 
@@ -97,14 +103,28 @@ def handle_query_stream(
         
     def stream_generator():
         try:
+            ids = [str(value) for value in request.documentIds]
+            question = request.question
+            if request.previous:
+                question = f"Previous question: {request.previous[:300]}\nCurrent question: {question}"
             chunks = retrieve_chunks(
-                user_id=request.userId,
-                question=request.question,
-                top_k=settings.RAG_TOP_K,
-                max_distance=settings.RAG_MAX_DISTANCE
+                user_id=request.userId, question=question,
+                top_k=max(3, settings.RAG_TOP_K) if request.workspace else settings.RAG_TOP_K,
+                max_distance=settings.RAG_MAX_DISTANCE, document_ids=ids,
+                hybrid=request.workspace or settings.RAG_TOP_K > 1
             )
+            if len(ids) == 2:
+                # No fabricated differences. Quote one matched passage per selected file.
+                by_id = {row['documentId']: row for row in chunks}
+                complete = len(set(ids)) == 2 and all(key in by_id for key in ids)
+                sources = format_sources([by_id[key] for key in ids]) if complete else []
+                answer = "\n\n".join(f"{s['filename']} — {s['chunkText']}" for s in sources)
+                yield json.dumps({"type": "sources", "sources": sources}) + "\n"
+                yield json.dumps({"type": "token", "text": answer or FALLBACK}) + "\n"
+                yield '{"type":"done"}\n'
+                return
             
-            for index, token_line in enumerate(generate_answer_stream(request.question, chunks)):
+            for index, token_line in enumerate(generate_answer_stream(question, chunks)):
                 event = json.loads(token_line)
                 if event["type"] == "error":
                     yield token_line
@@ -117,7 +137,7 @@ def handle_query_stream(
             yield json.dumps({"type": "done"}) + "\n"
             
         except Exception as e:
-            logger.error(f"Error executing RAG stream query: {str(e)}")
-            yield json.dumps({"type": "error", "message": f"Query failed: {str(e)}"}) + "\n"
+            logger.error("Stream failed (%s)", type(e).__name__)
+            yield json.dumps({"type": "error", "message": "Could not complete this question"}) + "\n"
 
     return StreamingResponse(stream_generator(), media_type="application/x-ndjson")

@@ -27,6 +27,9 @@ public class Document {
     @Column(nullable = false, length = 512)
     private String filename;
 
+    @Column(name="collection_name", length=60, insertable=false, updatable=false)
+    private String collection;
+
     @Column(name = "content_type", length = 128)
     private String contentType;
 

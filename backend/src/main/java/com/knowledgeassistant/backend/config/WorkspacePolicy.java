@@ -23,9 +23,11 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WorkspacePolicy implements WebMvcConfigurer, HandlerInterceptor {
     private final JdbcTemplate db;
     private final boolean enabled;
+    private final org.springframework.transaction.support.TransactionTemplate transaction;
 
-    public WorkspacePolicy(JdbcTemplate db, @Value("${app.upload.database:false}") boolean enabled) {
+    public WorkspacePolicy(JdbcTemplate db, org.springframework.transaction.PlatformTransactionManager manager, @Value("${app.upload.database:false}") boolean enabled) {
         this.db = db;
+        this.transaction = new org.springframework.transaction.support.TransactionTemplate(manager);
         this.enabled = enabled;
     }
 
@@ -40,17 +42,31 @@ public class WorkspacePolicy implements WebMvcConfigurer, HandlerInterceptor {
             throws Exception {
         if (!enabled) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         if (!(handler instanceof HandlerMethod method) || !"POST".equals(request.getMethod())) return true;
-        if (method.getBeanType() == AuthController.class) {
+        // SSE completion re-dispatches the same POST. Reserve once on initial dispatch.
+        if (request.getDispatcherType() != jakarta.servlet.DispatcherType.REQUEST) return true;
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        var id = auth != null && auth.getPrincipal() instanceof CustomUserDetails user ? user.getId() : null;
+        transaction.executeWithoutResult(status -> reserveRequest(method, id));
+        return true;
+    }
+
+    private void reserveRequest(HandlerMethod method, java.util.UUID id) {
+        if (com.knowledgeassistant.backend.controller.MailController.class.isAssignableFrom(method.getBeanType())) {
+            reserve("mail-minute", "minute", 4);
+            reserve("mail-day", "day", 30);
+        } else if (method.getBeanType() == AuthController.class) {
             if (!"logout".equals(method.getMethod().getName())) reserve("auth", "minute", 15);
         } else if (method.getBeanType() == ChatController.class) {
+            reserve("ask:" + id, "day", 12);
             reserve("question", "minute", 4);
             reserve("daily-question", "day", 40);
         } else if (method.getBeanType() == DocumentController.class) {
+            reserve("file:" + id, "day", 6);
             reserve("upload", "day", 20);
         } else if (method.getBeanType() == ChatSessionController.class) {
+            reserve("chat:" + id, "day", 12);
             reserve("session", "day", 50);
         }
-        return true;
     }
 
     public void checkRegistration(boolean consent) {

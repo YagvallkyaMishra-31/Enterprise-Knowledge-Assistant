@@ -17,6 +17,8 @@ public class CustomUserDetails implements UserDetails {
         this.user = user;
     }
 
+    public int getSessionEpoch() { return user.getSessionEpoch(); }
+
     public UUID getId() {
         return user.getId();
     }

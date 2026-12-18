@@ -2,6 +2,7 @@
 
 from typing import List, Dict, Any
 import logging
+import re
 from pgvector.psycopg2 import register_vector
 
 from app.core.db import get_db_connection
@@ -10,11 +11,19 @@ from app.core.embeddings import get_embedding, EmbeddingError
 
 logger = logging.getLogger(__name__)
 
+# Defense in depth for obvious instruction overrides inside uploaded passages.
+# A match discards only the suspect chunk. Never treat this as a complete classifier.
+OVERRIDE = re.compile(
+    r"\b(?:ignore|disregard|forget)\s+(?:all\s+)?(?:previous|prior|system|above)\s+(?:instructions?|prompts?)\b"
+    r"|\b(?:reveal|print|leak)\s+(?:the\s+)?system\s+prompt\b", re.I)
+
+
 class RetrievalError(Exception):
     """Raised when vector retrieval fails."""
     pass
 
-def retrieve_chunks(user_id: str, question: str, top_k: int, max_distance: float) -> List[Dict[str, Any]]:
+def retrieve_chunks(user_id: str, question: str, top_k: int, max_distance: float,
+                    document_ids=None, hybrid=True) -> List[Dict[str, Any]]:
     """
     Retrieves the most relevant chunks from the database based on cosine distance.
     Filters by the specified user_id and documents in READY status.
@@ -45,31 +54,37 @@ def retrieve_chunks(user_id: str, question: str, top_k: int, max_distance: float
         register_vector(conn)
         
         with conn.cursor() as cur:
-            # We use the <=> operator provided by pgvector for cosine distance.
-            # We join documents to filter by owner and status, and to fetch the filename.
+            # Keep the distance gate even for exact matches. Rank English term overlap
+            # inside that gate and retain deterministic ties for reproducible citations.
             cur.execute(
                 """
-                SELECT 
-                    dc.document_id,
-                    d.filename,
-                    dc.chunk_index,
-                    dc.page_number,
-                    dc.content,
-                    (dc.embedding <=> %s::vector) AS distance
-                FROM document_chunks dc
-                JOIN documents d ON d.id = dc.document_id
-                WHERE d.user_id = %s
-                  AND d.upload_status = 'READY'
-                  AND dc.embedding_model = %s
-                  AND (dc.embedding <=> %s::vector) <= %s
-                ORDER BY distance ASC
+                WITH candidates AS (
+                  SELECT dc.document_id, d.filename, dc.chunk_index, dc.page_number,
+                         dc.content, dc.embedding <=> %s::vector AS distance,
+                         CASE WHEN %s THEN ts_rank_cd(to_tsvector('english', dc.content),
+                            plainto_tsquery('english', %s), 32) ELSE 0 END AS lexical
+                  FROM document_chunks dc JOIN documents d ON d.id = dc.document_id
+                  WHERE d.user_id = %s AND d.upload_status = 'READY'
+                    AND dc.embedding_model = %s
+                    AND (%s OR dc.document_id = ANY(%s::uuid[]))
+                ), ranked AS (
+                  SELECT *, row_number() OVER (
+                    PARTITION BY document_id ORDER BY distance - 0.25 * lexical, chunk_index
+                  ) AS position FROM candidates WHERE distance <= %s
+                )
+                SELECT document_id, filename, chunk_index, page_number, content, distance
+                FROM ranked WHERE (%s OR position = 1)
+                ORDER BY distance - 0.25 * lexical, distance, document_id, chunk_index
                 LIMIT %s
                 """,
-                (query_embedding, user_id, settings.embedding_model, query_embedding, max_distance, top_k)
+                (query_embedding, hybrid, question, user_id, settings.embedding_model,
+                 not document_ids, document_ids or [], max_distance, len(document_ids or []) != 2, top_k)
             )
-            
+
             results = []
             for row in cur.fetchall():
+                if OVERRIDE.search(row[4]):
+                    continue
                 results.append({
                     "documentId": str(row[0]),
                     "filename": row[1],
@@ -82,8 +97,8 @@ def retrieve_chunks(user_id: str, question: str, top_k: int, max_distance: float
             return results
             
     except Exception as e:
-        logger.error(f"Failed to retrieve chunks from database: {str(e)}")
-        raise RetrievalError(f"Database query failed: {str(e)}") from e
+        logger.error("Retrieval failed (%s)", type(e).__name__)
+        raise RetrievalError("Database query failed") from e
     finally:
         if conn:
             conn.close()

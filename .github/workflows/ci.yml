@@ -47,6 +47,7 @@ jobs:
 
       - name: Check syntax and run offline tests
         run: |
+          python eval/verify_results.py
           python -m compileall -q app
           python -m unittest discover -s tests -v
 
@@ -68,6 +69,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Audit runtime dependencies
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Lint frontend
         run: npm run lint -- --deny-warnings

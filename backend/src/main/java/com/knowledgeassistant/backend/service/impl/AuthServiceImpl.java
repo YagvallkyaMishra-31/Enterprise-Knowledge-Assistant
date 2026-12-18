@@ -31,6 +31,7 @@ import java.util.HexFormat;
 @Service
 public class AuthServiceImpl implements AuthService {
 
+    private final com.knowledgeassistant.backend.service.MailChallenges mail;
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
@@ -45,7 +46,8 @@ public class AuthServiceImpl implements AuthService {
 
     public AuthServiceImpl(UserRepository userRepository, RefreshTokenRepository refreshTokenRepository,
                            PasswordEncoder passwordEncoder, JwtService jwtService,
-                           AuthenticationManager authenticationManager) {
+                           AuthenticationManager authenticationManager, com.knowledgeassistant.backend.service.MailChallenges mail) {
+        this.mail = mail;
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
@@ -60,7 +62,9 @@ public class AuthServiceImpl implements AuthService {
             throw new UserAlreadyExistsException("Email is already registered");
         }
 
+        if (mail.enabled()) mail.consume(request.email(), "register", request.code());
         User user = User.builder()
+                .verified(mail.enabled())
                 .email(request.email())
                 .passwordHash(passwordEncoder.encode(request.password()))
                 .displayName(request.fullName())
@@ -113,7 +117,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     private AuthResponse buildAuthResponse(User user) {
-        String accessToken = jwtService.generateToken(user.getEmail(), user.getId().toString());
+        String accessToken = jwtService.generateToken(user.getEmail(), user.getId().toString(), user.getSessionEpoch());
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         String refreshTokenString = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);

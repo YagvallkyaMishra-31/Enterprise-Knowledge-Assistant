@@ -20,7 +20,7 @@
             header_up -Authorization
         }
     }
-    @private path /workspace/api/auth/register /workspace/api/auth/login /workspace/api/auth/logout /workspace/api/documents /workspace/api/documents/* /workspace/api/chat/sessions /workspace/api/chat/sessions/* /workspace/api/account
+    @private path /workspace/api/workspace/* /workspace/api/auth/refresh /workspace/api/auth/mail /workspace/api/auth/reset /workspace/api/auth/register /workspace/api/auth/login /workspace/api/auth/logout /workspace/api/documents /workspace/api/documents/* /workspace/api/chat/sessions /workspace/api/chat/sessions/* /workspace/api/account
     handle @private {
         request_body {
             max_size 1100KB

@@ -110,7 +110,7 @@ public class ChatServiceImpl implements ChatService {
     }
 
     @Override
-    public SseEmitter askQuestionStream(UUID sessionId, UUID userId, String question) {
+    public SseEmitter askQuestionStream(UUID sessionId, UUID userId, String question, List<UUID> documentIds, boolean followUp) {
         // 1. Session ownership validation
         ChatSession session = chatSessionRepository.findByIdAndOwnerId(sessionId, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Chat session not found"));
@@ -118,23 +118,26 @@ public class ChatServiceImpl implements ChatService {
         // 2. Sliding window rate limit check
         enforceRateLimit(userId);
 
-        return stream(session, userId, question);
+        List<UUID> scope = documentIds == null ? List.of() : documentIds.stream().distinct().toList();
+        String previous = followUp ? qaPairRepository.findFirstByChatSessionIdOrderByCreatedAtDesc(sessionId)
+                .map(QaPair::getQuestion).orElse("") : "";
+        return stream(session, userId, question, scope, previous);
     }
 
     @Override
     public SseEmitter streamSample(UUID sampleOwner, String question) {
         enforceRateLimit(sampleOwner);
-        return stream(null, sampleOwner, question);
+        return stream(null, sampleOwner, question, List.of(), "");
     }
 
-    private SseEmitter stream(ChatSession session, UUID userId, String question) {
+    private SseEmitter stream(ChatSession session, UUID userId, String question, List<UUID> scope, String previous) {
         // 3. Setup SSE emitter (long timeout to prevent client drops during thinking)
         SseEmitter emitter = new SseEmitter(180000L); // 3 minutes
         
         // Setup payload for rag-service
         String requestBody;
         try {
-            requestBody = objectMapper.writeValueAsString(new RagQueryRequest(userId.toString(), question));
+            requestBody = objectMapper.writeValueAsString(new RagQueryRequest(userId.toString(), question, scope, previous, session != null));
         } catch (JsonProcessingException e) {
             log.error("Failed to serialize RAG query request", e);
             throw new RuntimeException("Failed to serialize RAG request", e);
@@ -196,7 +199,10 @@ public class ChatServiceImpl implements ChatService {
                 }
                 case "done" -> {
                     if (answer.toString().isBlank()) throw new IOException("Missing answer");
-                    if (session != null) saveQaPair(session, question, answer.toString(), sources);
+                    if (session != null) {
+                        UUID id = saveQaPair(session, question, answer.toString(), sources);
+                        if (id != null) line = objectMapper.writeValueAsString(java.util.Map.of("type", "done", "answerId", id));
+                    }
                     emitter.send(SseEmitter.event().name(type).data(line));
                     emitter.complete();
                     return;
@@ -236,7 +242,7 @@ public class ChatServiceImpl implements ChatService {
         }
     }
 
-    private void saveQaPair(ChatSession session, String question, String answer, String sourcesJson) {
+    private UUID saveQaPair(ChatSession session, String question, String answer, String sourcesJson) {
         try {
             // Default to empty array if no sources were recorded
             if (sourcesJson == null || sourcesJson.isBlank()) {
@@ -249,8 +255,10 @@ public class ChatServiceImpl implements ChatService {
                     .contextChunks(sourcesJson)
                     .build();
             qaPairRepository.save(pair);
+            return pair.getId();
         } catch (Exception e) {
-            log.error("Failed to save QA pair to history", e);
+            log.warn("Answer persistence failed ({})", e.getClass().getSimpleName());
+            throw new IllegalStateException("Answer could not be saved");
         }
     }
 
@@ -263,10 +271,10 @@ public class ChatServiceImpl implements ChatService {
         } catch (JsonProcessingException e) {
             log.error("Failed to parse context_chunks for QaPair {}", pair.getId(), e);
         }
-        return new QaPairResponse(pair.getId(), pair.getQuestion(), pair.getAnswer(), sourcesNode, pair.getCreatedAt());
+        return new QaPairResponse(pair.getId(), pair.getQuestion(), pair.getAnswer(), sourcesNode, pair.getCreatedAt(), pair.getHelpful());
     }
     
     // Internal DTOs for JSON formatting
-    private record RagQueryRequest(String userId, String question) {}
+    private record RagQueryRequest(String userId, String question, List<UUID> documentIds, String previous, boolean workspace) {}
     private record ErrorEvent(String type, String message) {}
 }

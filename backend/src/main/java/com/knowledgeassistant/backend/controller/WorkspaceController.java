@@ -1,0 +1,95 @@
+package com.knowledgeassistant.backend.controller;
+
+import com.knowledgeassistant.backend.config.CustomUserDetails;
+import com.knowledgeassistant.backend.config.RequestMetrics;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.*;
+
+@RestController
+@RequestMapping("/api/workspace")
+public class WorkspaceController {
+    private final JdbcTemplate db;
+    private final RequestMetrics metrics;
+    private final String operator;
+
+    public WorkspaceController(JdbcTemplate db, RequestMetrics metrics,
+                               @Value("${workspace.admin.id:}") String operator) {
+        this.db = db;
+        this.metrics = metrics;
+        this.operator = operator;
+    }
+
+    public record Rename(@NotBlank @Size(max=120) String title) {}
+    public record Folder(@NotNull @Size(max=60) String name) {}
+    public record Rating(@NotNull Boolean helpful) {}
+
+    private void changed(int count) {
+        if (count != 1) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+
+    @PutMapping("/sessions/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void rename(@PathVariable UUID id, @Valid @RequestBody Rename body,
+                       @AuthenticationPrincipal CustomUserDetails user) {
+        changed(db.update("UPDATE chat_sessions SET title=?, updated_at=now() WHERE id=? AND user_id=?",
+                body.title().strip(), id, user.getId()));
+    }
+
+    @DeleteMapping("/sessions/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable UUID id, @AuthenticationPrincipal CustomUserDetails user) {
+        changed(db.update("DELETE FROM chat_sessions WHERE id=? AND user_id=?", id, user.getId()));
+    }
+
+    @PutMapping("/documents/{id}/collection")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void collection(@PathVariable UUID id, @Valid @RequestBody Folder folder,
+                           @AuthenticationPrincipal CustomUserDetails user) {
+        changed(db.update("UPDATE documents SET collection_name=? WHERE id=? AND user_id=?",
+                folder.name().strip(), id, user.getId()));
+    }
+
+    @PutMapping("/answers/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void rate(@PathVariable UUID id, @Valid @RequestBody Rating body,
+                     @AuthenticationPrincipal CustomUserDetails user) {
+        changed(db.update("""
+            UPDATE qa_pairs q SET helpful=? FROM chat_sessions s
+            WHERE s.id=q.chat_session_id AND s.user_id=? AND q.id=?
+            """, body.helpful(), user.getId(), id));
+    }
+
+    @GetMapping("/usage")
+    public Map<String, Object> usage(@AuthenticationPrincipal CustomUserDetails user) {
+        var data = db.queryForMap("""
+            SELECT count(*) AS questions, count(*) FILTER (WHERE helpful) AS helpful
+            FROM qa_pairs q JOIN chat_sessions s ON s.id=q.chat_session_id WHERE s.user_id=?
+            """, user.getId());
+        data.put("operator", user.getId().toString().equals(operator));
+        data.put("today", db.queryForList("""
+            SELECT split_part(bucket, ':', 1) AS action, requests FROM workspace_usage
+            WHERE bucket IN (?, ?, ?) AND period=date_trunc('day',now(),'UTC')
+            """, "ask:"+user.getId(), "file:"+user.getId(), "chat:"+user.getId()));
+        return data;
+    }
+
+    @GetMapping("/operations")
+    public Map<String, Object> operations(@AuthenticationPrincipal CustomUserDetails user) {
+        if (!user.getId().toString().equals(operator)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return Map.of("requests", metrics.summary(), "daily", db.queryForList("""
+            SELECT bucket, requests FROM workspace_usage
+            WHERE bucket IN ('signup','daily-question','upload','session')
+              AND period=date_trunc('day',now(),'UTC')
+            """), "storage", db.queryForMap("""
+            SELECT count(*) AS files, coalesce(sum(octet_length(content)),0) AS bytes FROM document_originals
+            """));
+    }
+}

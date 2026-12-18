@@ -28,6 +28,9 @@ public class User {
 
     @Column(name = "display_name", length = 255)
     private String displayName;
+    private boolean verified;
+    @Column(name="session_epoch")
+    private int sessionEpoch;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

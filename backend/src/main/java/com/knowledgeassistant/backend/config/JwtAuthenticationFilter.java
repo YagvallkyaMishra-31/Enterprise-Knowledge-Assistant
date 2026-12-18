@@ -57,6 +57,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 UserDetails userDetails = this.userDetailsService.loadUserByUsername(userEmail);
                 if (userDetails instanceof CustomUserDetails owner
                         && owner.getId().toString().equals(jwtService.extractClaim(jwt, c -> c.get("userId", String.class)))
+                        && owner.getSessionEpoch() == jwtService.extractClaim(jwt,
+                            c -> c.get("epoch", Integer.class) == null ? 0 : c.get("epoch", Integer.class))
                         && jwtService.isTokenValid(jwt, userDetails.getUsername())) {
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                             userDetails,

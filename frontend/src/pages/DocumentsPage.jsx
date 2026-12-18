@@ -1,3 +1,5 @@
+import Usage from '../components/Usage'
+import { workspace } from '../api/workspace'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -41,6 +43,8 @@ export default function DocumentsPage() {
   const [menuOpen, setMenuOpen] = useState(false)
   const { token, logout } = useAuth()
   const navigate = useNavigate()
+  const [showUsage, setShowUsage] = useState(false)
+  const [collection, setCollection] = useState('')
   const [docs, setDocs] = useState([])
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
@@ -93,6 +97,17 @@ export default function DocumentsPage() {
     }
   }, [token, revision])
 
+  async function fileIn(doc) {
+    const name = window.prompt('Collection name (leave blank to remove)', doc.collection || '')
+    if (name === null) return
+    if (name.trim().length > 60) return setError('Use at most 60 characters for the collection.')
+    try {
+      await workspace(token, '/documents/' + doc.id + '/collection', 'PUT', { name: name.trim() })
+      setCollection('')
+      refresh()
+    } catch (err) { setError(err.message) }
+  }
+
   async function handleUpload(file) {
     if (!file) return
     setUploading(true)
@@ -128,6 +143,7 @@ export default function DocumentsPage() {
     setDeleteId(id)
     try {
       await deleteDocument(token, id)
+      setCollection('')
       setDocs(prev => prev.filter(d => d.id !== id))
       refresh()
     } catch (err) {
@@ -222,6 +238,17 @@ export default function DocumentsPage() {
             <summary className="cursor-pointer font-medium">Sample files only · Limits and privacy</summary>
             <p className="mt-2 leading-relaxed">Up to 1 MiB per file. Files expire after seven days. Cloudflare and Groq may process documents and questions. Limit of five files and 20 pages per PDF. Deleting a file also removes answers citing it.</p>
           </details>}
+          <div className="flex justify-between items-center mb-4 text-sm">
+            <select className="p-2 border border-gray-200 bg-white rounded-lg max-w-[65%]" value={collection}
+              aria-label="Filter collection" onChange={e => setCollection(e.target.value)}>
+              <option value="">All collections</option>
+              {[...new Set(docs.map(d => d.collection).filter(Boolean))].map(name => <option key={name}>{name}</option>)}
+            </select>
+            <button className="text-teal-800 font-medium" aria-expanded={showUsage} onClick={() => setShowUsage(!showUsage)}>
+              {showUsage ? 'Hide usage' : 'View usage'}
+            </button>
+          </div>
+          {showUsage && <div className="bg-white border border-gray-200 rounded-xl p-4 mb-4"><Usage token={token} /></div>}
           <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm text-gray-600 mb-4">
             {loading ? 'Loading documents…' : loadError && !docs.length ? 'Library unavailable' :
               <span>{docs.length}{hosted && ' / 5'} files · {ready} ready for chat</span>}
@@ -270,13 +297,16 @@ export default function DocumentsPage() {
                   </tr>
                 </thead>
                 <tbody className="block md:table-row-group">
-                  {docs.map((doc, i) => (
+                  {docs.filter(d => !collection || d.collection === collection).map((doc, i) => (
                     <tr key={doc.id} className={`grid grid-cols-[1fr_auto] md:table-row items-center border-b border-[#f5f5f5] last:border-0 hover:bg-[#fafafa] transition-colors ${i % 2 === 0 ? '' : 'bg-[#fcfcfc]'}`}>
                       <td className="col-span-2 px-5 py-3 flex items-center gap-2.5">
                         <div className="w-7 h-7 rounded-md bg-[#f5f7f4] flex items-center justify-center shrink-0">
                           <FileText size={13} className="text-[#63716d]" />
                         </div>
-                        <span className="text-[#1a1a1a] font-medium truncate max-w-xs min-w-0">{doc.filename}</span>
+                        <div className="min-w-0"><span className="block text-[#1a1a1a] font-medium truncate max-w-xs">{doc.filename}</span>
+                          <button onClick={() => fileIn(doc)} className="block truncate max-w-full text-xs text-teal-800 hover:underline">
+                            {doc.collection || 'Add to collection'}
+                          </button></div>
                       </td>
                       <td className="px-5 py-1 md:py-3 text-[#63716d]">{formatSize(doc.fileSizeBytes)}</td>
                       <td className="px-5 py-1 md:py-3" aria-live="polite">

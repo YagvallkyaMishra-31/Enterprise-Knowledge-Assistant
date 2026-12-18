@@ -1,3 +1,5 @@
+import EmailCode from '../components/EmailCode'
+import { useMailEnabled } from '../components/useMailEnabled'
 import WorkspaceIntro from '../components/WorkspaceIntro'
 import PasswordField from '../components/PasswordField'
 import { useState } from 'react'
@@ -10,6 +12,8 @@ const hosted = import.meta.env.VITE_DEMO === 'true'
 export default function RegisterPage() {
   const [consent, setConsent] = useState(false)
   const [name, setName] = useState('')
+  const mail = useMailEnabled()
+  const [code, setCode] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState(null)
@@ -21,7 +25,7 @@ export default function RegisterPage() {
     setError(null)
     setLoading(true)
     try {
-      await registerUser(email, password, name, consent)
+      await registerUser(email, password, name, consent, code)
       navigate('/login', { replace: true, state: { registered: true } })
     } catch (err) {
       setError(err.message)
@@ -106,6 +110,7 @@ export default function RegisterPage() {
                 placeholder="Minimum 8 characters"
               />
             </div>
+            {mail && <EmailCode email={email} purpose="register" code={code} setCode={setCode} />}
             {hosted && <>
               <label className="block text-xs leading-5 text-gray-600">
                 <input id="consent" required type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /> I agree to processing by Render, Neon, Cloudflare and Groq. I will use non-sensitive sample files only. Documents and cited answers expire after seven days. Account and other chat data remain until account deletion. Provider retention may differ.

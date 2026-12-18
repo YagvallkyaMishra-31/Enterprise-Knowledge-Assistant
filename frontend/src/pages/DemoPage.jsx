@@ -204,6 +204,12 @@ export default function DemoPage() {
               </article>
             })}
           </div>
+          {library?.workspace && <div className="mt-6 rounded-xl bg-[#103d3b] text-white flex flex-wrap gap-4 items-center justify-between p-6">
+            <div><h3 className="text-xl font-semibold">Explore the workspace</h3>
+              <p className="mt-1 text-sm text-[#c4d9d1]">Compare two sample files, follow up and save a cited conversation.</p>
+            </div>
+            <a className="bg-[#d5efbd] text-[#103d3b] rounded-lg px-4 py-2 font-semibold text-sm" href="/workspace/register">Create an account</a>
+          </div>}
           <p className="mt-6 text-xs text-gray-600 leading-relaxed">Northwind Studio is fictional. Cloudflare and Groq may process questions and passages. This app does not save guest chat history. This demo accepts no personal documents.</p>
         </section>
       </div>
