@@ -119,8 +119,10 @@ public class ChatServiceImpl implements ChatService {
         enforceRateLimit(userId);
 
         List<UUID> scope = documentIds == null ? List.of() : documentIds.stream().distinct().toList();
-        String previous = followUp ? qaPairRepository.findFirstByChatSessionIdOrderByCreatedAtDesc(sessionId)
-                .map(QaPair::getQuestion).orElse("") : "";
+        String previous = followUp ? qaPairRepository.findTop3ByChatSessionIdOrderByCreatedAtDesc(sessionId)
+                .stream().map(QaPair::getQuestion)
+                .map(q -> q.substring(0, Math.min(q.length(), 100)))
+                .collect(java.util.stream.Collectors.joining(" / ")) : "";
         return stream(session, userId, question, scope, previous);
     }
 

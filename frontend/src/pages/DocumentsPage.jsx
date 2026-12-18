@@ -1,3 +1,4 @@
+import Commands from '../components/Commands'
 import Usage from '../components/Usage'
 import { workspace } from '../api/workspace'
 import { useState, useEffect, useRef, useCallback } from 'react'
@@ -97,6 +98,14 @@ export default function DocumentsPage() {
     }
   }, [token, revision])
 
+  async function shorten(doc) {
+    if (!confirm('Schedule this file and answers citing it for deletion in 24 hours, or sooner if already expiring? This cannot be extended.')) return
+    try {
+      await workspace(token, '/documents/'+doc.id+'/retention','PUT')
+      refresh()
+    } catch (err) { setError(err.message) }
+  }
+
   async function fileIn(doc) {
     const name = window.prompt('Collection name (leave blank to remove)', doc.collection || '')
     if (name === null) return
@@ -108,16 +117,28 @@ export default function DocumentsPage() {
     } catch (err) { setError(err.message) }
   }
 
-  async function handleUpload(file) {
+  const scanRef = useRef()
+  const [progress,setProgress] = useState('')
+  const [drag,setDrag] = useState(false)
+  async function handleUpload(file, ocr=false) {
+    if (uploading || full || loading || loadError) return
     if (!file) return
     setUploading(true)
     setError(null)
     try {
+      if (ocr) {
+        setProgress('Preparing English OCR…')
+        const {scan} = await import('../api/pdf')
+        file = await scan(file,setProgress)
+        setProgress('Uploading recognized text…')
+      }
       await uploadDocument(token, file)
       refresh()
     } catch (err) {
       setError(err.message)
     } finally {
+      setProgress('')
+      if (scanRef.current) scanRef.current.value = ''
       setUploading(false)
       if (fileRef.current) fileRef.current.value = ''
     }
@@ -184,7 +205,7 @@ export default function DocumentsPage() {
           </div>
           <span className="text-[13px] font-semibold text-[#1a1a1a] tracking-tight">
             Knowledge Assistant
-          </span>
+          </span><Commands />
         </div>
 
         {/* Main Nav */}
@@ -224,19 +245,27 @@ export default function DocumentsPage() {
           <div className="flex flex-wrap gap-3 items-end justify-between mb-6">
             <div>
               <h1 className="text-3xl font-semibold text-[#103d3b] tracking-tight">Documents</h1>
-              <p className="text-[13px] text-[#737373] mt-1">Upload PDF, TXT or Markdown files to ask questions about them.</p>
+              <p className="text-[13px] text-[#737373] mt-1">PDF, TXT, Markdown, Word, Excel and PowerPoint · modern formats only</p>
             </div>
             <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading || full || loading || !!loadError}
               className="btn-primary text-[13px] disabled:opacity-50">
               {uploading ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
               {uploading ? 'Uploading…' : full ? 'File limit reached' : 'Upload file'}
             </button>
-            <input ref={fileRef} type="file" accept=".pdf,.txt,.md" onChange={e => handleUpload(e.target.files?.[0])} className="hidden" />
+            <input ref={fileRef} type="file" accept=".pdf,.txt,.md,.docx,.xlsx,.pptx" onChange={e => handleUpload(e.target.files?.[0])} className="hidden" />
           </div>
 
+          <div className={`mb-4 flex items-center flex-wrap gap-3 rounded-xl border border-dashed p-4 text-sm ${drag?'bg-teal-50 border-teal-700':'bg-white border-gray-300'}`}
+            onDragOver={e=>{e.preventDefault(); setDrag(true)}} onDragLeave={()=>setDrag(false)}
+            onDrop={e=>{e.preventDefault(); setDrag(false); if(e.dataTransfer.files.length!==1) setError('Drop one file at a time.'); else handleUpload(e.dataTransfer.files[0])}}>
+            <div className="flex-1 min-w-44"><strong className="text-teal-900">{progress || 'Drop one file here'}</strong>
+              <p className="mt-1 text-xs text-gray-600">Scan English PDFs on this device. Only recognized text is uploaded. Check for OCR errors.</p></div>
+            <button className="font-semibold text-teal-800" disabled={!!loadError || uploading || full || loading} onClick={()=>scanRef.current.click()}>Scan PDF · 5 pages</button>
+            <input hidden type="file" ref={scanRef} accept=".pdf" onChange={e=>handleUpload(e.target.files?.[0],true)}/>
+          </div>
           {hosted && <details className="rounded-xl border border-[#d3e4d9] bg-[#edf5ee] text-teal-900 px-4 py-3 text-sm mb-5">
             <summary className="cursor-pointer font-medium">Sample files only · Limits and privacy</summary>
-            <p className="mt-2 leading-relaxed">Up to 1 MiB per file. Files expire after seven days. Cloudflare and Groq may process documents and questions. Limit of five files and 20 pages per PDF. Deleting a file also removes answers citing it.</p>
+            <p className="mt-2 leading-relaxed">Up to 1 MiB per file. Files expire after seven days or earlier if scheduled. Cleanup runs hourly while the service is awake. Cloudflare and Groq may process documents and questions. Limit of five files and 20 pages per PDF. Up to 24 passages per file. Office imports use text and saved cell values only. Deleting a file also removes answers citing it.</p>
           </details>}
           <div className="flex justify-between items-center mb-4 text-sm">
             <select className="p-2 border border-gray-200 bg-white rounded-lg max-w-[65%]" value={collection}
@@ -320,7 +349,9 @@ export default function DocumentsPage() {
                           </button>
                         )}
                       </td>
-                      <td className="px-5 py-3 text-[#737373]">{formatDate(doc.createdAt)}</td>
+                      <td className="px-5 py-3 text-[#737373]">{formatDate(doc.createdAt)}
+                        {hosted && (doc.deleteAfter ? <small className="block">Deletion scheduled · {formatDate(doc.deleteAfter)}</small> :
+                          <button className="block text-xs mt-1 text-teal-800 hover:underline" onClick={()=>shorten(doc)}>Expire within 24h</button>)}</td>
                       <td className="px-5 py-1 md:py-3 text-right">
                         <button
                           onClick={() => handleDelete(doc)}

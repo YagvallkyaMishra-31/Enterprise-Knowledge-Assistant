@@ -4,6 +4,8 @@ from collections import Counter
 from contextlib import closing
 
 from app.core.config import settings
+from app.core.generation import FALLBACK, generate_answer
+from app.core.providers import GenerationError
 from app.core.db import get_db_connection
 from app.core.retrieval import OVERRIDE
 
@@ -15,14 +17,30 @@ SUMMARY = re.compile(
     r"(?: for me)?(?: please)?[.!?]*", re.I)
 
 
+TASKS = {
+    "key insights": "brief", "structured summary": "brief", "मुख्य बातें": "brief",
+    "action items": "actions", "list action items": "actions", "कार्य सूची": "actions",
+    "suggest questions": "questions", "सवाल सुझाएं": "questions",
+    "सारांश": "summary", "इसका सारांश दें": "summary", "सारांश बताओ": "summary",
+}
+ACTION = re.compile(r"\b(?:must|shall|required to|needs? to|due by|deadline|to-do|todo|action item)\b|"
+                    r"^(?:please )?(?:send|submit|complete|review|schedule|update|prepare|pay|contact)\b", re.I)
+
+
+def task_for(question):
+    return TASKS.get(" ".join(question.casefold().split()).rstrip(".!?।"), "summary")
+
+
 def wants_summary(question):
     text = " ".join(question.split())
+    if text.casefold().rstrip(".!?।") in TASKS:
+        return True
     if re.match(r"what(?: is|'s) ", text, re.I):
         return bool(re.fullmatch(r"what(?: is|'s) (?:this|it|(?:this|the) (?:pdf|file|document)) about[?!.]*", text, re.I))
     return bool(SUMMARY.fullmatch(text))
 
 
-def highlights(rows):
+def highlights(rows, mode="summary"):
     candidates = []
     seen = set()
     for doc, name, index, page, content in rows:
@@ -30,6 +48,8 @@ def highlights(rows):
             continue
         for line in re.split(r"(?<=[.!?])\s+|\n+", content):
             line = line.strip()
+            if mode == "actions" and not ACTION.search(line):
+                continue
             if not line or line.casefold() in seen:
                 continue
             seen.add(line.casefold())
@@ -47,7 +67,7 @@ def highlights(rows):
     return result
 
 
-def summarize(user_id, ids):
+def summarize(user_id, ids, mode="summary"):
     if len(ids) > 1:
         return "Select one document in Chat options to summarize it.", []
     with closing(get_db_connection()) as conn, conn.cursor() as cur:
@@ -67,7 +87,9 @@ def summarize(user_id, ids):
             ORDER BY c.chunk_index LIMIT 201
         """, (docs[0][0], user_id, settings.embedding_model))
         rows = cur.fetchall()
-    items = highlights(rows[:200])
+    items = highlights(rows[:200], mode)
+    if not items and mode == "actions":
+        return "No explicit action items detected in the reviewed passages.", []
     if not items:
         return "No readable passages for a summary. Check the selected file.", []
     heading = "Key excerpts" if len(rows) <= 200 else "Key excerpts from the first 200 passages"
@@ -75,4 +97,26 @@ def summarize(user_id, ids):
         line = item["chunkText"]
         if len(line) > 150:
             item["chunkText"] = line[:149].rsplit(" ", 1)[0] + "…"
+    if mode == "questions":
+        questions = []
+        for item in items:
+            line = item["chunkText"]
+            terms = re.findall(r"\b[\w-]{4,}\b", line)
+            terms = [t for t in terms if t.lower() not in {"what","where","this","that","with","from","have","which","should","must","will","your","their"}]
+            if line.endswith("?"):
+                questions.append(line)
+            elif terms:
+                questions.append("What does the document say about " + " ".join(terms[:3]) + "?")
+        if not questions:
+            return "No specific questions detected.", []
+        return "Suggested questions\n" + "\n".join("• " + q for q in dict.fromkeys(questions)), items
+    if mode == "actions":
+        heading = "Possible action items · verify obligations in context"
+    if mode == "brief":
+        try:
+            overview = generate_answer("What is the main point? Use exact terms from the document.", items)
+        except GenerationError:
+            overview = FALLBACK
+        if overview and overview != FALLBACK:
+            heading = "Overview\n" + overview + "\n\n" + heading
     return heading + "\n" + "\n".join("• " + item["chunkText"] for item in items), items

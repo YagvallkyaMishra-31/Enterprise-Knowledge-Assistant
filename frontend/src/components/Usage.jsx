@@ -19,7 +19,8 @@ export default function Usage({ token }) {
     {import.meta.env.VITE_DEMO === 'true' && <>
       <h3 className="font-semibold">Today’s requests · resets at midnight UTC</h3>
       {Object.entries({ ask: ['Questions',12], file: ['File actions',6], chat: ['New conversations',12] }).map(([key,[label,max]]) =>
-        <div key={key}>{label} · {data.today.find(x => x.action === key)?.requests || 0} / {max}</div>)}
+        <div key={key}>{label} · {data.today.find(x => x.action === key)?.requests || 0} / {max}
+          <progress aria-label={label} className="block w-full h-2 accent-teal-700 mt-1" max={max} value={data.today.find(x=>x.action===key)?.requests || 0}/></div>)}
       <p className="text-xs">Shared service limits may apply sooner.</p>
     </>}
     {ops && <section className="border-t pt-3">

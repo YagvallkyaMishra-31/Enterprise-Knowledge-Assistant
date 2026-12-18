@@ -1,0 +1,28 @@
+name: Hosted readiness
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * *'
+permissions: {}
+concurrency: hosted-readiness
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Check the public service without uploading data or using a chat credit
+        shell: bash
+        run: |
+          set -eu -o pipefail
+          site=https://enterprise-knowledge-assistant-ylhe.onrender.com
+          for attempt in 1 2 3; do
+            if curl -fsS --max-time 90 "$site/api/health" | jq -e '.status=="UP"' >/dev/null &&
+               curl -fsS --max-time 10 "$site/api/demo" | jq -e '.ready==true and .workspace==true' >/dev/null &&
+               curl -fsS --max-time 10 "$site/workspace/api/auth/mail" | jq -e 'type=="boolean"' >/dev/null; then
+              echo "Public index and private API ready after ${SECONDS}s"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Hosted readiness failed. Check Render startup logs and database connectivity."
+          exit 1

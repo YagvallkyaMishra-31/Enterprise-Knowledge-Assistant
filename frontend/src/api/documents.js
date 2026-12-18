@@ -12,7 +12,7 @@ export async function listDocuments(token, signal) {
 }
 
 export function validateUpload(file, hosted) {
-  if (!/\.(pdf|txt|md)$/i.test(file.name)) throw new Error('Choose a PDF, TXT or MD file.')
+  if (!/\.(pdf|txt|md|xlsx|docx|pptx)$/i.test(file.name)) throw new Error('Choose a PDF, TXT, MD, DOCX, XLSX or PPTX file.')
   if (!file.size) throw new Error('Select a non-empty file.')
   if (hosted && file.size > 1048576) throw new Error('Choose a file no larger than 1 MiB.')
 }

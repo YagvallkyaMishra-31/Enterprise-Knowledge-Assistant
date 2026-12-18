@@ -42,3 +42,4 @@ def verify(report="latest_run.json"):
 if __name__ == "__main__":
     verify()
     verify("candidate.json")
+    verify("intelligence.json")

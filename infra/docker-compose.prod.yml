@@ -39,7 +39,7 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
       UPLOAD_ROOT_PATH: /app/uploads
       UPLOAD_MAX_SIZE_MB: 50
-      UPLOAD_ALLOWED_EXTENSIONS: pdf,txt,md
+      UPLOAD_ALLOWED_EXTENSIONS: pdf,txt,md,docx,pptx,xlsx
     ports:
       - "8080:8080"
     volumes:

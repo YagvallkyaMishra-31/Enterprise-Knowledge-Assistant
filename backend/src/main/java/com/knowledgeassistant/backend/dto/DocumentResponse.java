@@ -14,6 +14,6 @@ public record DocumentResponse(
         Instant createdAt,
         Integer pageCount,
         String failureReason,
-        boolean retryable, String collection
+        boolean retryable, String collection, Instant deleteAfter
 ) {
 }

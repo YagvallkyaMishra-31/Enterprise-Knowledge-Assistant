@@ -61,6 +61,9 @@ public class Document {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "delete_after", insertable = false, updatable = false)
+    private Instant deleteAfter;
+
     @PrePersist
     protected void onCreate() {
         createdAt = Instant.now();

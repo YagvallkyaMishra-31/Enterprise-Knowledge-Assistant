@@ -18,8 +18,8 @@ FROM eclipse-temurin:21-jre AS jre
 FROM caddy:2.7-alpine AS proxy
 FROM python:3.11-slim
 WORKDIR /app
-COPY rag-service/requirements.txt .
-RUN sed '/^ragas==/,$d' requirements.txt > runtime.txt && pip install --no-cache-dir "wheel==0.45.1" -r runtime.txt && pip check
+COPY rag-service/runtime.txt .
+RUN pip install --no-cache-dir -r runtime.txt && pip check
 COPY --from=jre /opt/java/openjdk /opt/java/openjdk
 # Render drops Linux capabilities. A fresh file omits the upstream
 # low-port capability, which is unnecessary on the assigned high port.

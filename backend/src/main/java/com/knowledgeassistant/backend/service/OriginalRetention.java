@@ -20,10 +20,12 @@ public class OriginalRetention {
     @Scheduled(fixedDelayString = "${app.upload.sweep-ms:3600000}")
     public void removeExpired() {
         db.update("DELETE FROM workspace_usage WHERE period < now() - interval '2 days'");
+        db.update("DELETE FROM mail_challenges WHERE expires_at <= now()");
         db.update("DELETE FROM refresh_tokens WHERE expiry_date <= now()");
         db.update("""
                 DELETE FROM documents d USING document_originals o
-                WHERE o.document_id = d.id AND d.created_at <= now() - interval '7 days'
+                WHERE o.document_id = d.id AND
+                    (d.created_at <= now() - interval '7 days' OR d.delete_after <= now())
                 """);
     }
 }

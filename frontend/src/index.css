@@ -170,3 +170,18 @@
     .input-base, textarea#question { font-size: 16px; }
   }
 }
+
+@layer components {
+  :focus-visible {outline: 2px solid #0d9488; outline-offset: 3px}
+  .night {color-scheme:dark}
+  .night body, .night .h-dvh {background:#0d191a;color:#e5efee}
+  .night :is(.bg-white,dialog,select,input:not([type=checkbox]),.bg-teal-50,blockquote,[class*="bg-[#f"],[class*="bg-[#e"]) {background:#162729;color:#edf6f5}
+  .night :is(h1,h2,h3,span,p,button,summary,label,th,td,div):not(.btn-primary):not([class*="text-white"]) {color:#d2e4e2}
+  .night :is(button:hover,button:focus-visible,summary:hover) {background-color:#235351}
+  .night :is(.border,.border-b,.border-r,.border-t,.border-l) {border-color:#345052}
+  .night :is([role=alert],.text-red-700) {color:#ffbaba}
+  .night input::placeholder {color:#a4bfbe}
+  @media(prefers-reduced-motion:reduce) {
+    *,*::before,*::after {transition-duration:0s!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
+  }
+}

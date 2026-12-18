@@ -23,7 +23,7 @@ class RetrievalError(Exception):
     pass
 
 def retrieve_chunks(user_id: str, question: str, top_k: int, max_distance: float,
-                    document_ids=None, hybrid=True) -> List[Dict[str, Any]]:
+                    document_ids=None, hybrid=True, workspace=False) -> List[Dict[str, Any]]:
     """
     Retrieves the most relevant chunks from the database based on cosine distance.
     Filters by the specified user_id and documents in READY status.
@@ -44,14 +44,16 @@ def retrieve_chunks(user_id: str, question: str, top_k: int, max_distance: float
     """
     try:
         query_embedding = get_embedding(question)
-    except EmbeddingError as e:
-        logger.error(f"Failed to embed question: {str(e)}")
-        raise
+    except EmbeddingError:
+        if not workspace:
+            raise
+        query_embedding = None
 
     conn = None
     try:
         conn = get_db_connection()
-        register_vector(conn)
+        if query_embedding is not None:
+            register_vector(conn)
         
         with conn.cursor() as cur:
             # Keep the distance gate even for exact matches. Rank English term overlap
@@ -69,16 +71,16 @@ def retrieve_chunks(user_id: str, question: str, top_k: int, max_distance: float
                     AND (%s OR dc.document_id = ANY(%s::uuid[]))
                 ), ranked AS (
                   SELECT *, row_number() OVER (
-                    PARTITION BY document_id ORDER BY distance - 0.25 * lexical, chunk_index
-                  ) AS position FROM candidates WHERE distance <= %s
+                    PARTITION BY document_id ORDER BY coalesce(distance,1) - 0.25 * lexical, chunk_index
+                  ) AS position FROM candidates WHERE distance <= %s OR (%s AND lexical > 0)
                 )
                 SELECT document_id, filename, chunk_index, page_number, content, distance
                 FROM ranked WHERE (%s OR position = 1)
-                ORDER BY distance - 0.25 * lexical, distance, document_id, chunk_index
+                ORDER BY coalesce(distance,1) - 0.25 * lexical, distance, document_id, chunk_index
                 LIMIT %s
                 """,
                 (query_embedding, hybrid, question, user_id, settings.embedding_model,
-                 not document_ids, document_ids or [], max_distance, len(document_ids or []) != 2, top_k)
+                 not document_ids, document_ids or [], max_distance, query_embedding is None, len(document_ids or []) != 2, top_k)
             )
 
             results = []
@@ -91,11 +93,15 @@ def retrieve_chunks(user_id: str, question: str, top_k: int, max_distance: float
                     "chunkIndex": row[2],
                     "pageNumber": row[3],
                     "chunkText": row[4],
-                    "distance": float(row[5])
+                    "distance": float(row[5]) if row[5] is not None else None
                 })
                 
+            if not results and query_embedding is None:
+                raise EmbeddingError("Search temporarily unavailable. Try again in a minute.")
             return results
             
+    except EmbeddingError:
+        raise
     except Exception as e:
         logger.error("Retrieval failed (%s)", type(e).__name__)
         raise RetrievalError("Database query failed") from e

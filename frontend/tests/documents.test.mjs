@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { validateUpload } from '../src/api/documents.js'
 
 test('hosted upload accepts all supported extensions up to the exact byte limit', () => {
-  for (const name of ['policy.PDF', 'notes.txt', 'manual.Md']) {
+  for (const name of ['policy.PDF', 'notes.txt', 'manual.Md', 'slides.PPTX', 'workbook.xlsx', 'report.docx']) {
     validateUpload({ name, size: 1048576 }, true)
   }
 })

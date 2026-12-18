@@ -8,7 +8,7 @@
 !frontend/public/**
 !frontend/index.html
 !frontend/vite.config.js
-!rag-service/requirements.txt
+!rag-service/runtime.txt
 !rag-service/app/**
 !infra/demo/Caddyfile
 !infra/demo/start.py

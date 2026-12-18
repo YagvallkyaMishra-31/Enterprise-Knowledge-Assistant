@@ -11,7 +11,7 @@ from app.core.config import settings
 from app.services.document_processor import process_document
 from app.services.rag_query_service import execute_rag_query, format_sources
 from app.core.retrieval import retrieve_chunks
-from app.core.summary import summarize, wants_summary
+from app.core.summary import summarize, wants_summary, task_for
 from app.core.generation import FALLBACK, generate_answer_stream
 
 logger = logging.getLogger(__name__)
@@ -107,7 +107,7 @@ def handle_query_stream(
             ids = [str(value) for value in request.documentIds]
             question = request.question
             if request.workspace and wants_summary(question):
-                answer, sources = summarize(request.userId, ids)
+                answer, sources = summarize(request.userId, ids, task_for(question))
                 yield json.dumps({"type": "sources", "sources": sources}) + "\n"
                 yield json.dumps({"type": "token", "text": answer}) + "\n"
                 yield '{"type":"done"}\n'
@@ -118,7 +118,7 @@ def handle_query_stream(
                 user_id=request.userId, question=question,
                 top_k=max(3, settings.RAG_TOP_K) if request.workspace else settings.RAG_TOP_K,
                 max_distance=settings.RAG_MAX_DISTANCE, document_ids=ids,
-                hybrid=request.workspace or settings.RAG_TOP_K > 1
+                hybrid=request.workspace or settings.RAG_TOP_K > 1, workspace=request.workspace
             )
             if len(ids) == 2:
                 # No fabricated differences. Quote one matched passage per selected file.
@@ -133,6 +133,11 @@ def handle_query_stream(
             
             for index, token_line in enumerate(generate_answer_stream(question, chunks)):
                 event = json.loads(token_line)
+                if event["type"] == "error" and request.workspace and index == 0 and chunks:
+                    sources = format_sources(chunks)
+                    yield json.dumps({"type": "sources", "sources": sources}) + "\n"
+                    yield json.dumps({"type": "token", "text": "AI unavailable. Closest passage only\n" + sources[0]["chunkText"]}) + "\n"
+                    break
                 if event["type"] == "error":
                     yield token_line
                     return

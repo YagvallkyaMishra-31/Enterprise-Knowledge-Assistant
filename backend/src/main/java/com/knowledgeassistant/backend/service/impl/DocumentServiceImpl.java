@@ -179,7 +179,7 @@ public class DocumentServiceImpl implements DocumentService {
                 document.getCreatedAt(),
                 document.getPageCount(),
                 document.getFailureReason(),
-                canRetry(document), document.getCollection()
+                canRetry(document), document.getCollection(), document.getDeleteAfter()
         );
     }
 }

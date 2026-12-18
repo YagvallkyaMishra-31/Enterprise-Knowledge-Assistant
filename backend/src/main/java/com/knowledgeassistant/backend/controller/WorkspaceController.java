@@ -27,6 +27,30 @@ public class WorkspaceController {
         this.operator = operator;
     }
 
+    @GetMapping(value="/documents/{id}/pdf", produces="application/pdf")
+    public org.springframework.http.ResponseEntity<byte[]> pdf(@PathVariable UUID id,
+            @AuthenticationPrincipal CustomUserDetails user) {
+        byte[] bytes = db.query("""
+                SELECT o.content FROM documents d JOIN document_originals o ON o.document_id=d.id
+                WHERE d.id=? AND d.user_id=? AND d.upload_status='READY' AND lower(d.filename) LIKE '%.pdf'
+                """, rs -> {
+                    if (!rs.next()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+                    return rs.getBytes(1);
+                }, id, user.getId());
+        return org.springframework.http.ResponseEntity.ok().header("Cache-Control", "private, no-store")
+                .header("Content-Disposition", "attachment; filename=source.pdf").body(bytes);
+    }
+
+    @PutMapping("/documents/{id}/retention")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void shorten(@PathVariable UUID id, @AuthenticationPrincipal CustomUserDetails user) {
+        changed(db.update("""
+                UPDATE documents d SET delete_after=least(delete_after, now()+interval '24 hours',
+                    d.created_at+interval '7 days')
+                FROM document_originals o WHERE o.document_id=d.id AND d.id=? AND d.user_id=?
+                """, id, user.getId()));
+    }
+
     public record Rename(@NotBlank @Size(max=120) String title) {}
     public record Folder(@NotNull @Size(max=60) String name) {}
     public record Rating(@NotNull Boolean helpful) {}

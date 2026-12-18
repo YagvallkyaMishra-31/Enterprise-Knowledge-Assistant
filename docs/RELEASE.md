@@ -9,8 +9,18 @@ The [public handbook](https://enterprise-knowledge-assistant-ylhe.onrender.com/)
 3. Ask “How many days of paid leave do employees receive each year?” Check that the answer and cited text both say 24 days. Mark the answer Helpful.
 4. Add another text file containing “Elm employees receive 18 days of paid leave each year.” Use **Add to collection** to group both files under Benefits. Collections filter the library. They are not access-control boundaries.
 5. In **Chat options**, select the first file and choose the second under **Compare with**. Repeat the question. The app returns one qualifying excerpt per file in selection order, or declines if either file lacks evidence. Excerpts are limited to the first 150 characters of the matched chunk. Compare the passages directly before relying on them.
-6. Select only Elm. Ask about paid leave again. To refer back to the previous question, check **Use previous question for context**. This includes up to 300 characters of the preceding question in this conversation. Earlier answers are not reused as evidence.
+6. Select only Elm. Ask about paid leave again. Enable **Include up to 3 recent questions for context** to reuse the first 100 characters of each recent question in the conversation. Earlier answers are not reused as evidence.
 7. Rename the conversation, search by title and export as plain text. Exports include cited snippets and remain on the device after deletion. Deleting a conversation removes its answers and ratings. Deleting a hosted file removes saved answers citing that file. Use **View usage** to check daily request counts.
+
+## Document tools
+
+Drop one file into Documents or use **Upload file**. Hosted limits are 1 MiB, five files, 20 PDF pages or Office sheets/slides, and 24 passages per upload. DOCX imports paragraphs. XLSX reads cell coordinates and saved values without running formulas. PPTX uses slide XML part numbers. Check originals for hidden content, formatting, slide order, charts, dates and formulas before relying on extracted text. Use simple fictional files.
+
+Choose **Scan PDF** for English image-only PDFs up to five pages. The browser downloads the OCR engine and language data from this app. It uploads recognized text with page labels. The scan itself stays on the device. Check OCR for errors. For ordinary hosted PDFs, **View page** opens the original beside the chat. Matching spans are highlighted when text alignment allows. Zoom in or use **Fit page**. A PDF excerpt identifies a retrieved passage and may cover only part of the evidence.
+
+Open a new conversation, select one ready document and choose a suggestion. **Summarize it** extracts representative excerpts. **Key insights** attempts a model-generated overview checked against those excerpts, with excerpts alone as fallback. **Action items** looks for explicit English obligations and can miss implicit tasks. **Suggest questions** generates prompts from source terms. Hindi shortcuts include सारांश, मुख्य बातें and कार्य सूची. Source text remains in its original language. **Ask again** uses the current selection and consumes another request. Passage counts describe evidence volume, not accuracy.
+
+Use Cmd/Ctrl K to navigate or switch theme. The theme preference stays on this device. **View usage** shows personal request counts. **Expire within 24h** shortens an owned file's deadline. Cleanup runs hourly while awake, so removal may occur later. Delete manually for immediate removal.
 
 ## Architecture and trust boundaries
 
@@ -51,6 +61,8 @@ Use the prefix `/workspace/api` on Render and `/api` in the local private stack.
 | GET /chat/sessions/{id}/messages | Saved exchanges with sources and helpful rating |
 | POST /chat/sessions/{id}/ask | question, zero to two documentIds and optional followUp boolean |
 | PUT or DELETE /workspace/sessions/{id} | Set title up to 120 characters or delete owned chat |
+| GET /workspace/documents/{id}/pdf | Ready database-backed PDF belonging to the caller, no-store |
+| PUT /workspace/documents/{id}/retention | Shorten deletion deadline to at most 24 hours from now |
 | PUT /workspace/documents/{id}/collection | name up to 60 characters, empty string clears |
 | PUT /workspace/answers/{id} | helpful boolean |
 | GET /workspace/usage | Personal usage and retained answer counts |
@@ -93,3 +105,12 @@ The [baseline](../rag-service/eval/results/latest_run.json) and [candidate](../r
 No measured improvement on these fixtures. The judge and generator use the same model. The evaluation covers local retrieval and generation, excluding the hosted providers and the extractive comparison path. A separate two-file test distinguished 24 and 18 days, verified both source IDs, and rejected foreign files. A small Docker test of 16 authenticated reads with concurrency four measured median 88 ms and p95 105 ms in the final combined run. Neither measurement establishes an SLA.
 
 Before real client onboarding, test independent cloud quality, verified email delivery, hosted recovery and incident alerts. Complete a privacy review and a security assessment including parser resource limits and prompt injection. This candidate is intended for controlled demonstrations.
+
+
+## Operational handoff
+
+Run `node frontend/tests/intelligence.mjs` against a disposable workspace on port 10000 to test browser OCR, highlighted PDF citations, themes, retention and account isolation. The explicit `--hosted` option uses synthetic data and consumes real demo quotas. Local mode also tests a second owner. The new [local report](../rag-service/eval/results/intelligence.json) reproduced the metrics above. It predates the hosted parser upgrade and covers factual Q&A, not OCR, translations or summaries.
+
+The deployed and registry Python images use `runtime.txt`. The local evaluation Compose build uses legacy `requirements.txt` for RAGAS compatibility. Keep it isolated with trusted fixtures only. Scheduled GitHub checks cover daily service readiness and weekly package audits. Inspect failed Actions runs and configure notifications in GitHub. No incident destination or automatic post-promotion rollback is configured. The previous compatible code revision is 63036de. Leave the additive V10 column in place on rollback. A rolled-back app will only enforce the old seven-day cleanup policy, so preserve shortened deadlines operationally.
+
+For an approved backup destination only, use pg_dump matching the database version, age, a restricted libpq service entry and provider CA. Provide PGSERVICE, AGE_RECIPIENT and BACKUP_DIR to `infra/backup.sh` on a trusted backup host. Keep the decryption identity separate. Use a private scheduler only after verifying a restore with age decryption piped into pg_restore --exit-on-error --single-transaction on an empty isolated pgvector database. Verify expiring files, account access and citations. Set a deletion policy for archives. No hosted data is backed up automatically by this repository.

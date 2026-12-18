@@ -1,3 +1,5 @@
+import Reader from '../components/Reader'
+import Commands from '../components/Commands'
 import { listDocuments } from '../api/documents'
 import { exportChat, workspace } from '../api/workspace'
 import Bookplate from '../components/Bookplate'
@@ -23,16 +25,17 @@ function formatSessionTitle(title) {
 }
 
 /* ── Citation Block ── */
-function CitationBlock({ sources }) {
+function CitationBlock({ sources, open }) {
   if (!sources || (Array.isArray(sources) && sources.length === 0)) return null
   const items = Array.isArray(sources) ? sources : []
   if (items.length === 0) return null
 
+  const fileCount = new Set(items.map(s=>s.documentId)).size
   return (
     <div className="mt-3 border border-[#d1e7dd] bg-[#f0faf6] rounded-lg p-3">
       <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#0f766e] uppercase tracking-wider mb-2">
         <BookOpen size={12} />
-        Retrieved passages
+        {items.length} {items.length===1?'passage':'passages'} · {fileCount} {fileCount===1?'file':'files'}
       </div>
       <ul className="space-y-1.5">
         {items.map((src, i) => (
@@ -41,6 +44,7 @@ function CitationBlock({ sources }) {
             <span className="min-w-0 break-words">
               <span className="font-medium">{src.filename || src.documentName || 'Document'}</span>
               {src.pageNumber != null && <span> · p. {src.pageNumber}</span>}
+              {open && import.meta.env.VITE_DEMO==='true' && src.pageNumber && /[.]pdf$/i.test(src.filename) && <button className="ml-2 underline text-teal-800" onClick={()=>open(src)}>View page</button>}
               {src.chunkText && <span className="block text-[#475952] mt-1">{src.chunkText}</span>}
             </span>
           </li>
@@ -64,7 +68,7 @@ function FallbackIndicator() {
 }
 
 /* ── Message Bubble ── */
-function MessageBubble({ role, text, sources, isStreaming }) {
+function MessageBubble({ role, text, sources, isStreaming, open }) {
   const isUser = role === 'user'
   const hasSources = sources && Array.isArray(sources) && sources.length > 0
   const isFallback = text?.includes("I don't have enough information") && !isUser && !isStreaming && sources && Array.isArray(sources) && sources.length === 0
@@ -77,7 +81,7 @@ function MessageBubble({ role, text, sources, isStreaming }) {
           : 'bg-white border border-[#e5e5e5] text-[#1a1a1a] rounded-2xl rounded-bl-md shadow-sm'
       } px-4 py-3 text-[14px] leading-relaxed`}>
         <p className={`whitespace-pre-wrap ${isStreaming ? 'typing-caret' : ''}`}>{text || (isStreaming ? '' : '…')}</p>
-        {hasSources && <CitationBlock sources={sources} />}
+        {hasSources && <CitationBlock open={open} sources={sources} />}
         {isFallback && <FallbackIndicator />}
       </div>
     </div>
@@ -92,6 +96,7 @@ export default function ChatPage() {
   const navigate = useNavigate()
 
   const [documents, setDocuments] = useState([])
+  const [source,setSource] = useState(null)
   const [scope, setScope] = useState([])
   const [followUp, setFollowUp] = useState(false)
   const [search, setSearch] = useState('')
@@ -125,6 +130,7 @@ export default function ChatPage() {
 
   useEffect(() => {
     setFollowUp(false)
+    setSource(null)
     setScope([])
     setMessages([])
     setInput('')
@@ -200,11 +206,11 @@ export default function ChatPage() {
     }
   }
 
-  async function handleSend(e) {
+  async function handleSend(e, retry) {
     e.preventDefault()
-    if (!input.trim() || !sessionId || streaming) return
+    if (!(retry || input.trim()) || !sessionId || streaming) return
 
-    const question = input.trim()
+    const question = retry || input.trim()
     setInput('')
     setError(null)
     setMessages(prev => [...prev, { role: 'user', text: question }])
@@ -274,7 +280,7 @@ export default function ChatPage() {
           </div>
           <span className="text-[13px] font-semibold text-[#1a1a1a] tracking-tight">
             Knowledge Assistant
-          </span>
+          </span><Commands />
         </div>
 
         {/* New chat button */}
@@ -384,14 +390,18 @@ export default function ChatPage() {
                     </div>
                     <p className="text-[14px] font-medium text-[#525252] mb-1">Ask a question</p>
                     <p className="text-[13px] text-[#63716d]">The assistant will answer strictly from your uploaded documents, citing its sources.</p>
+                    {scope.length<2 && <div className="flex justify-center flex-wrap gap-2 mt-4">
+                      {['Summarize it','Key insights','Action items','Suggest questions'].map(q=><button key={q} onClick={()=>{setInput(q);inputRef.current.focus()}} className="border border-teal-200 text-teal-800 bg-white rounded-full px-3 py-2 text-xs">{q}</button>)}
+                    </div>}
                   </div>
                 </div>
               ) : (
                 <>
                   {messages.map((msg, i) => (
                     <div key={msg.id || i}>
-                      <MessageBubble role={msg.role} text={msg.text} sources={msg.sources} />
+                      <MessageBubble role={msg.role} text={msg.text} open={setSource} sources={msg.sources} />
                       {msg.id && <div className="flex gap-3 text-xs text-gray-600 mb-4">
+                        {i===messages.length-1 && !input && !streaming && <button title="Ask again using the current file selection" onClick={e=>handleSend(e,messages[i-1]?.text)}>Ask again</button>}
                         {[true,false].map(value => <button key={String(value)} aria-pressed={msg.helpful === value}
                           className="aria-pressed:text-teal-800 aria-pressed:font-bold hover:underline"
                           onClick={() => rate(msg.id, value)}>{value ? 'Helpful' : 'Not helpful'}</button>)}
@@ -417,7 +427,7 @@ export default function ChatPage() {
             )}
 
             {messages.length >= 2 && <label className="px-5 text-xs text-gray-600">
-              <input type="checkbox" checked={followUp} disabled={streaming} onChange={e => setFollowUp(e.target.checked)} /> Use previous question for context
+              <input type="checkbox" checked={followUp} disabled={streaming} onChange={e => setFollowUp(e.target.checked)} /> Include up to 3 recent questions for context
             </label>}
             <form onSubmit={handleSend} className="px-3 sm:px-6 pb-5 pt-2">
               <div className="flex items-center gap-2 bg-white border border-[#d9d9d9] rounded-xl px-4 py-2.5 focus-within:border-[#0f766e] focus-within:shadow-[0_0_0_3px_rgba(15,118,110,0.08)] transition-all">
@@ -442,6 +452,7 @@ export default function ChatPage() {
           </>
         )}
       </main>
+      {source && <Reader key={source.documentId+':'+source.chunkIndex+':'+source.chunkText} source={source} token={token} close={()=>setSource(null)}/>}
     </div>
   )
 }

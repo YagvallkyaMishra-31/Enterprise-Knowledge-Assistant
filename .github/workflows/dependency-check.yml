@@ -1,0 +1,29 @@
+name: Scheduled dependency checks
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '42 8 * * 1'
+permissions:
+  contents: read
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: npm audit --audit-level=high
+        working-directory: frontend
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install pip-audit
+      - run: pip-audit -r rag-service/runtime.txt --no-deps --disable-pip

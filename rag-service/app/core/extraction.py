@@ -3,6 +3,7 @@ from pathlib import Path
 from io import BytesIO
 
 import pypdf
+from app.core.office import office_pages
 
 
 class ExtractionError(Exception):
@@ -16,6 +17,11 @@ def extract_pages(path: Path, original: bytes | None = None) -> list[str]:
             if b"\x00" in data or data.startswith(b"%PDF-"):
                 raise ExtractionError("Choose a plain UTF-8 text file.")
             return [data.decode("utf-8-sig")]
+        if path.suffix.lower() in (".docx", ".pptx", ".xlsx"):
+            try:
+                return office_pages(path.read_bytes() if original is None else original, path.suffix.lower())
+            except Exception as exc:
+                raise ExtractionError("Use a smaller, unlocked Office file with up to 20 sheets or slides.") from exc
         if path.suffix.lower() != ".pdf":
             raise ExtractionError("Upload a PDF, TXT or Markdown file.")
         with (path.open("rb") if original is None else BytesIO(original)) as source:

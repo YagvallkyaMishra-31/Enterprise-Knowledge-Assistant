@@ -35,7 +35,7 @@ services:
       UPLOAD_ROOT_PATH: /app/uploads
       APP_UPLOAD_DATABASE: ${APP_UPLOAD_DATABASE:-false}
       UPLOAD_MAX_SIZE_MB: 50
-      UPLOAD_ALLOWED_EXTENSIONS: pdf,txt,md
+      UPLOAD_ALLOWED_EXTENSIONS: pdf,txt,md,docx,pptx,xlsx
     ports:
       - "8080:8080"
     volumes:
@@ -47,7 +47,10 @@ services:
       - ka-network
 
   rag-service:
-    build: ./rag-service
+    build:
+      context: ./rag-service
+      args:
+        REQUIREMENTS: requirements.txt
     environment:
       POSTGRES_HOST: postgres
       DB_HOST: postgres
