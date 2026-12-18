@@ -1,0 +1,45 @@
+# Install only in a separate, access-restricted backup repository.
+# Commit the reviewed infra/backup.sh there as well. No production data in this repo.
+name: Private encrypted backup
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 3 * * *'
+permissions:
+  contents: read
+concurrency: private-database-backup
+jobs:
+  archive:
+    if: github.event.repository.private == true && vars.BACKUPS_ENABLED == 'true'
+    environment: backups
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install encryption tool
+        run: sudo apt-get update -qq && sudo apt-get install -y age
+      - name: Stream encrypted dump
+        env:
+          AGE_RECIPIENT: ${{ secrets.AGE_RECIPIENT }}
+          PG_SERVICE_CONFIG: ${{ secrets.PG_SERVICE_CONFIG }}
+          PGPASSWORD: ${{ secrets.BACKUP_READER_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export PGSERVICE=backup PGSERVICEFILE="$RUNNER_TEMP/pgservice.conf"
+          export BACKUP_DIR="$RUNNER_TEMP/archives"
+          mkdir "$BACKUP_DIR"
+          trap 'rm -f "$PGSERVICEFILE"' EXIT
+          printf '%s\n' "$PG_SERVICE_CONFIG" > "$PGSERVICEFILE"
+          bash infra/backup.sh
+          # Stop before upload if outside the pilot's artifact budget.
+          test "$(du -sk "$BACKUP_DIR" | cut -f1)" -le 32768
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/archives/*.dump.age
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

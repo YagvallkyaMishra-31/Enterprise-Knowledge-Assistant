@@ -37,11 +37,21 @@ public class MailController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
     public void reset(@RequestBody @Valid Reset body) {
-        mail.consume(body.email(), "reset", body.code());
-        UUID id = db.queryForObject("""
-            UPDATE users SET password_hash=?,session_epoch=session_epoch+1,updated_at=now()
-            WHERE email=? AND verified RETURNING id
-            """, UUID.class, encoder.encode(body.password()), body.email());
+        String code = body.code().strip();
+        boolean backup = code.matches("rk_[a-f0-9]{48}");
+        if (backup) mail.invalidateReset(body.email());
+        else mail.consume(body.email(), "reset", code);
+        UUID id = db.query("""
+            SELECT id FROM users WHERE email=? AND
+              ((? AND recovery_digest=?) OR (NOT ? AND verified)) FOR UPDATE
+            """, rs -> {
+                if (!rs.next()) throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST);
+                return rs.getObject(1, UUID.class);
+            }, body.email(), backup, SecurityCenterController.digest(code), backup);
+        db.update("""
+            UPDATE users SET password_hash=?,session_epoch=session_epoch+1,updated_at=now(),
+                password_reset_at=now(),recovery_digest=NULL,recovery_created_at=NULL WHERE id=?
+            """, encoder.encode(body.password()), id);
         db.update("DELETE FROM refresh_tokens WHERE user_id=?", id);
     }
 }

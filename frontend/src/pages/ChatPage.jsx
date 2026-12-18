@@ -92,7 +92,8 @@ function MessageBubble({ role, text, sources, isStreaming, open }) {
 export default function ChatPage() {
   const [menuOpen, setMenuOpen] = useState(false)
   const { token, logout } = useAuth()
-  const initialDocument = useLocation().state?.documentId
+  const { hash, state } = useLocation()
+  const initialDocument = state?.documentId
   const { sessionId } = useParams()
   const navigate = useNavigate()
 
@@ -100,6 +101,16 @@ export default function ChatPage() {
   const [source,setSource] = useState(null)
   const [scope, setScope] = useState([])
   const [followUp, setFollowUp] = useState(false)
+  const [library, setLibrary] = useState({ pins: [], answers: [] })
+  const [savedOnly, setSavedOnly] = useState(false)
+  const pinned = library.pins.includes(sessionId)
+  const saved = id => library.answers.some(a => a.id === id)
+  async function select(kind, id, selected) {
+    try {
+      await workspace(token, '/' + kind + '/' + id + (kind === 'sessions' ? '/pin' : '/bookmark'), 'PUT', { selected })
+      setLibrary(await workspace(token, '/library'))
+    } catch (err) { setError(err.message) }
+  }
   const [search, setSearch] = useState('')
   const stream = useRef(null)
   const [sessions, setSessions] = useState([])
@@ -123,6 +134,7 @@ export default function ChatPage() {
   useEffect(() => {
     listDocuments(token).then(rows => setDocuments(rows.filter(d => d.uploadStatus === 'READY')))
       .catch(() => setError('Could not load the document picker.'))
+    workspace(token, '/library').then(setLibrary).catch(() => setError('Saved items unavailable.'))
     listSessions(token)
       .then(setSessions)
       .catch(err => setError(err.message))
@@ -165,12 +177,15 @@ export default function ChatPage() {
       .finally(() => {
         if (stale) return
         setLoadingMessages(false)
-        setTimeout(scrollToBottom, 100)
       })
     return () => { stale = true }
-  }, [sessionId, token, scrollToBottom])
+  }, [sessionId, token])
 
-  useEffect(() => { scrollToBottom() }, [messages, streamText, scrollToBottom])
+  useEffect(() => {
+    const target = hash && document.getElementById(hash.slice(1))
+    if (target && !streaming) target.scrollIntoView({block:'center'})
+    else scrollToBottom()
+  }, [hash, messages, streamText, streaming, scrollToBottom])
 
   async function editChat(remove) {
     const current = sessions.find(s => s.id === sessionId)
@@ -182,7 +197,7 @@ export default function ChatPage() {
     try {
       await workspace(token, '/sessions/' + sessionId, remove ? 'DELETE' : 'PUT', remove ? undefined : { title })
       setSessions(list => remove ? list.filter(s => s.id !== sessionId) : list.map(s => s.id === sessionId ? { ...s, title } : s))
-      if (remove) navigate('/chat', { replace: true })
+      if (remove) { setLibrary(await workspace(token, '/library')); navigate('/chat', { replace: true }) }
     } catch (err) { setError(err.message) }
   }
 
@@ -211,6 +226,7 @@ export default function ChatPage() {
     e.preventDefault()
     if (!(retry || input.trim()) || !sessionId || streaming) return
 
+    if (hash) navigate('/chat/' + sessionId, { replace: true, state })
     const question = retry || input.trim()
     setInput('')
     setError(null)
@@ -269,7 +285,7 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="h-dvh flex flex-col md:flex-row bg-[#f5f7f4]">
+    <div className="chat-workspace h-dvh flex flex-col md:flex-row bg-[#f5f7f4]">
       {/* ── Sidebar ── */}
       <button type="button" className="md:hidden bg-white border-b px-4 py-3 text-left text-sm font-semibold text-teal-800"
         aria-expanded={menuOpen} aria-controls="workspace-menu" onClick={() => setMenuOpen(open => !open)}>
@@ -289,16 +305,23 @@ export default function ChatPage() {
           </button>
         </div>}
 
-        <h2 className="px-5 mt-5 text-xs font-semibold text-gray-600">Conversations</h2>
-        <input type="search" aria-label="Search conversation titles" placeholder="Search titles" value={search}
+        <div className="flex gap-3 px-5 mt-4 text-xs font-medium text-gray-600">
+          <button aria-pressed={!savedOnly} className="aria-pressed:text-teal-800 aria-pressed:underline" onClick={()=>{setSavedOnly(false);setSearch('')}}>Conversations</button>
+          <button aria-pressed={savedOnly} className="aria-pressed:text-teal-800 aria-pressed:underline" onClick={()=>{setSavedOnly(true);setSearch('')}}>Saved answers</button>
+        </div>
+        <input type="search" aria-label={savedOnly ? 'Search saved questions' : 'Search conversation titles'} placeholder={savedOnly ? 'Search questions' : 'Search titles'} value={search}
           onChange={e => setSearch(e.target.value)} className="mx-3 mt-3 border border-gray-200 rounded-lg px-3 py-2 text-sm min-w-0" />
-        <nav className="flex-1 min-h-32 overflow-auto custom-scrollbar px-2 py-2 space-y-0.5">
-          {loadingSessions ? (
+        <nav className="chat-history flex-1 min-h-32 overflow-auto custom-scrollbar px-2 py-2 space-y-0.5">
+          {savedOnly ? (library.answers.length ? library.answers.filter(a => a.question.toLowerCase().includes(search.toLowerCase())).map(a =>
+            <button key={a.id} disabled={streaming} className="block w-full text-left text-sm p-2 truncate" onClick={() => {
+              setMenuOpen(false)
+              navigate('/chat/' + a.session + '#answer-' + a.id)
+            }}>{a.question}</button>) : <p className="p-3 text-xs">Use Save below an answer to find it here.</p>) : loadingSessions ? (
             <div className="space-y-2 px-1 pt-2">{[1, 2, 3].map(i => <div key={i} className="skeleton h-8 w-full" />)}</div>
           ) : sessions.length === 0 ? (
             <p className="text-[12px] text-[#63716d] px-2 pt-4 text-center">No conversations yet</p>
           ) : (
-            sessions.filter(s => s.title?.toLowerCase().includes(search.toLowerCase())).map(s => (
+            sessions.slice().sort((a,b)=>Number(library.pins.includes(b.id))-Number(library.pins.includes(a.id))).filter(s => s.title?.toLowerCase().includes(search.toLowerCase())).map(s => (
               <button
                 key={s.id} aria-current={s.id === sessionId ? "true" : undefined} disabled={streaming}
                 onClick={() => { setMenuOpen(false); navigate(`/chat/${s.id}`) }}
@@ -309,7 +332,7 @@ export default function ChatPage() {
                 }`}
               >
                 <MessageSquare size={13} className="shrink-0 opacity-40" />
-                <span className="truncate">{formatSessionTitle(s.title)}</span>
+                <span className="truncate">{library.pins.includes(s.id) && '★ '}{formatSessionTitle(s.title)}</span>
               </button>
             ))
           )}
@@ -361,13 +384,15 @@ export default function ChatPage() {
                   <option value="">Compare with…</option>
                   {documents.filter(d => d.id !== scope[0]).map(d => <option key={d.id} value={d.id}>{d.filename}</option>)}
                 </select>}
+                <button aria-pressed={pinned} onClick={() => select("sessions",sessionId,!pinned)}>{pinned ? "Unpin" : "Pin conversation"}</button>
                 <button onClick={() => editChat(false)} disabled={streaming}>Rename</button>
+                <button onClick={() => window.print()} disabled={streaming || !messages.length}>Print or save PDF</button>
                 <button onClick={() => exportChat(messages)} disabled={streaming || !messages.length}>Export text</button>
                 <button onClick={() => editChat(true)} disabled={streaming} className="text-red-700">Delete chat</button>
               </div>
             </details>
             {/* Messages */}
-            <div className="flex-1 min-h-32 overflow-auto custom-scrollbar px-4 sm:px-6 py-6">
+            <div className="chat-history flex-1 min-h-32 overflow-auto custom-scrollbar px-4 sm:px-6 py-6">
               {loadingMessages ? (
                 <div className="space-y-3">{[1, 2, 3, 4].map(i => <div key={i} className="skeleton h-14 w-3/4" style={{ marginLeft: i % 2 === 0 ? 'auto' : 0 }} />)}</div>
               ) : messages.length === 0 && !streaming ? (
@@ -386,10 +411,11 @@ export default function ChatPage() {
               ) : (
                 <>
                   {messages.map((msg, i) => (
-                    <div key={msg.id || i}>
+                    <div key={msg.id || i} id={msg.id ? "answer-"+msg.id : undefined} className="target:ring-2 target:ring-teal-600 rounded-xl">
                       <MessageBubble role={msg.role} text={msg.text} open={setSource} sources={msg.sources} />
-                      {msg.id && <div className="flex gap-3 text-xs text-gray-600 mb-4">
+                      {msg.id && <div className="flex flex-wrap gap-3 text-xs text-gray-600 mb-4">
                         {i===messages.length-1 && !input && !streaming && <button title="Ask again using the current file selection" onClick={e=>handleSend(e,messages[i-1]?.text)}>Ask again</button>}
+                        <button aria-pressed={saved(msg.id)} onClick={() => select('answers',msg.id,!saved(msg.id))}>{saved(msg.id) ? 'Unsave' : 'Save'}</button>
                         {[true,false].map(value => <button key={String(value)} aria-pressed={msg.helpful === value}
                           className="aria-pressed:text-teal-800 aria-pressed:font-bold hover:underline"
                           onClick={() => rate(msg.id, value)}>{value ? 'Helpful' : 'Not helpful'}</button>)}

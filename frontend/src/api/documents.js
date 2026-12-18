@@ -25,6 +25,7 @@ export async function uploadDocument(token, file) {
     method: 'POST',
     headers: authHeaders(token),
     body: form,
+    signal: AbortSignal.timeout(90000),
   })
   if (res.status === 409) throw new Error('This file is already in your documents.')
   if (res.status === 413) throw new Error('The file exceeds the upload size limit.')
@@ -48,6 +49,7 @@ export async function retryDocument(token, id) {
   const res = await fetch(`${BASE}/${id}/retry`, {
     method: 'POST',
     headers: authHeaders(token),
+    signal: AbortSignal.timeout(30000),
   })
   if (!res.ok) throw new Error(`Retry failed (${res.status})`)
   return res.json()

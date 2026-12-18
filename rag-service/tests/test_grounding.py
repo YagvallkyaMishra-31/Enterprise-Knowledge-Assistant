@@ -12,6 +12,13 @@ CHUNKS = [{"chunkText": "The first launch was in May 2024."}]
 
 
 class GroundingTests(unittest.TestCase):
+    def test_cross_passage_number_and_negation(self):
+        evidence = "Elm allows 18 days. Northwind allows 24 days."
+        self.assertFalse(supported("Elm allows 24 days.", evidence))
+        self.assertTrue(supported("Elm allows 18 days.", evidence))
+        self.assertFalse(supported("Refunds are permitted.", "Refunds are not permitted."))
+        self.assertFalse(supported("Refunds are not permitted.", "Refunds are permitted."))
+
     def test_identifiers_and_missing_names(self):
         self.assertTrue(supported("Emerald-42", "The access code is Emerald-42."))
         self.assertFalse(supported("Paris is the capital of France.", "The capital of France is unknown."))

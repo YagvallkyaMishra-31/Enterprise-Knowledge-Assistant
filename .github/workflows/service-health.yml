@@ -31,7 +31,8 @@ jobs:
           for attempt in 1 2 3; do
             if curl -fsS --max-time 90 "$site/api/health" | jq -e '.status=="UP"' >/dev/null &&
                curl -fsS --max-time 10 "$site/api/demo" | jq -e '.ready==true and .workspace==true' >/dev/null &&
-               curl -fsS --max-time 10 "$site/workspace/api/auth/mail" | jq -e 'type=="boolean"' >/dev/null; then
+               [ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$site/workspace/api/workspace/export")" = 401 ] &&
+               curl -fsS --max-time 10 "$site/workspace/api/auth/mail" | jq -e ' .==true' >/dev/null; then
               echo "Public index and private API ready after ${SECONDS}s"
               exit 0
             fi

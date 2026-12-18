@@ -201,7 +201,7 @@
 /* Surface and foreground overrides must share the utility layer. */
 @layer utilities {
   .night {color-scheme:dark}
-  .night body, .night .h-dvh, .night [class~="bg-[#f5f7f4]"] {background:#0c1619;color:#e5efee}
+  .night body, .night .h-dvh, .night .min-h-screen, .night [class~="bg-[#f5f7f4]"] {background:#0c1619;color:#e5efee}
   .night :is(.bg-white,dialog,select,input:not([type=checkbox]),.input-base,[class~="bg-[#fafafa]"],[class~="bg-[#fcfcfc]"]) {background:#162529;color:#edf6f5}
   .night :is(.bg-teal-50,blockquote,[class~="bg-[#edf5ee]"],[class~="bg-[#f0faf6]"],[class~="bg-[#f0fdfa]"],.bg-emerald-50) {background:#143334;color:#cdf5ec}
   .night :is([class*="text-[#"],[class*="text-gray-"],textarea,.workspace-nav button) {color:#dbe7e7}
@@ -218,9 +218,25 @@
   .night nav button[aria-current] {background:#184743;color:#a4fff0}
   .night tbody tr:hover {background:#20383c}
   .night .workspace-nav button[aria-current] {color:#abf7eb}
+  .night .input-base:focus {border-color:#63d4c2;box-shadow:0 0 0 3px #63d4c233}
   .night .skeleton {background:#263c41}
   .night :focus-visible {outline-color:#63d4c2}
   @media(prefers-reduced-motion:reduce) {
     *,*::before,*::after {transition-duration:0s!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
   }
+}
+
+@media print {
+  .chat-workspace :is(aside, button, form, details, label, dialog, .sr-only) {display:none !important}
+  .chat-workspace, .chat-workspace main, .chat-workspace .chat-history {
+    display:block !important;
+    height:auto !important;
+    overflow:visible !important;
+  }
+  .chat-workspace, .chat-workspace *, .night body:has(.chat-workspace) {
+    background:white !important;
+    color:black !important;
+    box-shadow:none !important;
+  }
+  .chat-history > div {break-inside:avoid}
 }

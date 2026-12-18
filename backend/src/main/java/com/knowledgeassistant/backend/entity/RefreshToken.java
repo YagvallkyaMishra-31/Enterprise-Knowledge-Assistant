@@ -33,6 +33,9 @@ public class RefreshToken {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(name = "session_epoch", nullable = false)
+    private int sessionEpoch;
+
     @PrePersist
     protected void onCreate() {
         createdAt = Instant.now();

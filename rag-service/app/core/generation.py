@@ -19,6 +19,14 @@ def supported(sentence, evidence):
     """Reject obvious unsupported details. Lexical checks cannot prove entailment."""
     if not sentence or LABEL.search(sentence) or re.search(r"\bUNKNOWN\b", sentence, re.I):
         return False
+    # Require one supporting sentence for a numeric claim. Combining unrelated
+    # names and amounts from different passages can silently change a policy.
+    fragments = [part for part in re.split(r"(?<=[.!?])\s+|\n+", evidence) if part.strip()]
+    if len(fragments) > 1 and re.search(r"\d", sentence):
+        return any(supported(sentence, part) for part in fragments)
+    negation = r"\b(?:no|not|never|without|cannot|prohibited|forbidden)\b|n['’]t\b"
+    if len(fragments) == 1 and bool(re.search(negation, sentence, re.I)) != bool(re.search(negation, evidence, re.I)):
+        return False
     numbers = r"\d+(?:[.,:]\d+)*"
     if not set(re.findall(numbers, sentence)) <= set(re.findall(numbers, evidence)):
         return False

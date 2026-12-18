@@ -1,3 +1,4 @@
+import { AppearanceProvider } from './context/Appearance'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
 import LoginPage from './pages/LoginPage'
@@ -19,13 +20,13 @@ function GuestRoute({ children }) {
 
 export default function App() {
   return (
-    <Routes>
+    <AppearanceProvider><Routes>
       <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
       <Route path="/register" element={<GuestRoute><RegisterPage /></GuestRoute>} />
       <Route path="/documents" element={<ProtectedRoute><DocumentsPage /></ProtectedRoute>} />
       <Route path="/chat" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
       <Route path="/chat/:sessionId" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
       <Route path="*" element={<Navigate to="/login" replace />} />
-    </Routes>
+    </Routes></AppearanceProvider>
   )
 }

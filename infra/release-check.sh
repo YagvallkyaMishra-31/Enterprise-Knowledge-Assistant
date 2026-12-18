@@ -14,6 +14,7 @@ for attempt in {1..70}; do
   sleep 2
 done
 curl -fsS --max-time 5 http://localhost:10000/api/health | grep -q '"UP"'
+node frontend/tests/recovery.mjs
 node frontend/tests/release.mjs
 node frontend/tests/demo.mjs
 # The two-account test consumes the four shared questions in a UTC minute.

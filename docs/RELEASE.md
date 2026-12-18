@@ -52,9 +52,15 @@ Use the prefix `/workspace/api` on Render and `/api` in the local private stack.
 | POST /auth/login | email and password, returns accessToken, refreshToken and expiresIn in ms |
 | POST /auth/refresh or /auth/logout | refreshToken, rotate once or revoke |
 | GET, POST, PUT /workspace/email | Signed-in email status, send a code, confirm the code for that same account |
+| GET /workspace/security | Recovery key creation and last password reset times |
+| POST or DELETE /workspace/security/key | Issue with current password or revoke a single-use key |
+| DELETE /workspace/security/sessions | Revoke all access and refresh sessions |
+| GET /workspace/export | Owner-only JSON profile, metadata, sessions and answers |
+| GET /workspace/library | Pinned chats and saved questions |
+| PUT /workspace/answers/{id}/bookmark or /workspace/sessions/{id}/pin | Owner-only selection |
 | GET /auth/mail | Whether email codes are enabled |
 | POST /auth/mail | email and purpose, either register or reset |
-| POST /auth/reset | email, new password and single-use code for a verified account |
+| POST /auth/reset | email, new password and single-use verified email code or previously enrolled recovery key |
 | GET or POST /documents | List owned files or upload one |
 | GET or DELETE /documents/{id} | Read status or delete the file |
 | POST /documents/{id}/retry | Retry an eligible failed or stale upload |
@@ -80,7 +86,7 @@ Use server environment variables only. Keep credentials outside the repository, 
 - The optional operator is a single trusted existing account UUID configured with WORKSPACE_ADMIN_ID. Verify ownership independently before granting this role. Never select the first signup automatically. No operator is granted by default. The operator can read aggregate statistics, never other users’ content through this role.
 - The application records counts and p50/p95 for up to 512 recent MVC requests in memory. Counts reset on restart. The health endpoint is excluded. Requests rejected before MVC and failures inside an HTTP 200 stream may not appear. Use Render service logs for process failures. There is no external alert subscription.
 - Daily UTC caps per account are 12 questions, 6 upload or retry requests and 12 new chats. Shared caps are 40 questions, 20 file requests, 50 new chats and 10 successful registrations. The first registration after upgrading seeds the daily count from existing accounts created since UTC midnight. Later deletions do not refund slots. Authentication attempts remain capped at 15 per UTC minute. Four private questions per UTC minute are shared. Requests can count even when downstream processing fails. Check provider dashboards separately for actual provider headroom.
-- Only enable email with a confirmed free sender, user consent and tested delivery. On Render configure WORKSPACE_MAIL_FROM and WORKSPACE_BREVO_KEY together for HTTPS. Leave both unset during the sample pilot. On networks supporting SMTP, configure WORKSPACE_MAIL_FROM and SPRING_MAIL_HOST, SPRING_MAIL_PORT, SPRING_MAIL_USERNAME and SPRING_MAIL_PASSWORD together instead. The SMTP client requires authenticated STARTTLS and hostname validation. Registration then requires a single-use email code. Password reset is restricted to verified addresses. Existing unverified accounts do not acquire recovery rights automatically. Sign in with the existing password, open Account security, send a code and verify the saved address. Users who already lost their password before verifying cannot recover by email.
+- Only enable email with a confirmed free sender, user consent and tested delivery. On Render configure WORKSPACE_MAIL_FROM and WORKSPACE_BREVO_KEY together for HTTPS. Leave both unset during the sample pilot. On networks supporting SMTP, configure WORKSPACE_MAIL_FROM and SPRING_MAIL_HOST, SPRING_MAIL_PORT, SPRING_MAIL_USERNAME and SPRING_MAIL_PASSWORD together instead. The SMTP client requires authenticated STARTTLS and hostname validation. Registration then requires a single-use email code. Email reset is restricted to verified addresses. Existing unverified accounts do not acquire recovery rights automatically. Sign in with the existing password, open Account security, send a code and verify the saved address. Users who already lost their password before verifying cannot recover by email. See [pilot operations](PILOT.md) for key recovery.
 - Keep paid overages disabled. The app has no paid fallback. Suspend signup by disabling the workspace if necessary, understanding that this also blocks existing workspace users.
 
 ## Release and recovery
@@ -120,7 +126,7 @@ For an approved backup destination only, use pg_dump matching the database versi
 
 - Start from **Documents**. Search by filename, then use **Chat →** on a ready file to open a new chat with that file selected. Check **View usage** for remaining shared request counts. Provider quotas can be lower. Requests in flight can also change these figures.
 - Cloud indexing sends up to six passages from the same upload at once. Responses must contain one finite, nonzero vector per passage. Batching reduces HTTP calls without reducing billable input size. Keep provider billing disabled. Local Ollama continues to use one prompt per call.
-- Email remains optional. Use server secrets only. A configured HTTPS sender takes priority. Do not publish keys or codes. Before activation, test the verified sender in isolation with an approved inbox, expiration, replay, throttling, reset and old session invalidation. Existing unverified accounts cannot reset. Disable the keys again if delivery fails.
+- Email remains optional. Use server secrets only. A configured HTTPS sender takes priority. Do not publish keys or codes. Before activation, test the verified sender in isolation with an approved inbox, expiration, replay, throttling, reset and old session invalidation. Unverified accounts need a previously enrolled key for recovery. Disable the keys again if delivery fails.
 - The operator dashboard is opt-in. Verify the administrator identity before assigning WORKSPACE_ADMIN_ID. To exercise it safely, run `bash infra/test-workspace-restart.sh --restore`. Only the synthetic user receives the role in that disposable database.
 - Run `bash infra/test-encrypted-recovery.sh` to test the archive script with a throwaway key, database and vector. The monthly recovery workflow repeats this drill using synthetic data. It never accesses Neon. It does not provide hosted backups.
 - Check `/release.txt` against the expected Git SHA, then verify the readiness and hosted demo workflows. Scheduled checks run daily and after successful image publication. A mismatch fails the workflow. Review the deployment status before any manual rollback. For the previous release, check the Render commit directly because that version does not expose the revision endpoint.

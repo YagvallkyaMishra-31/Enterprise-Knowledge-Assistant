@@ -24,6 +24,10 @@ def office_pages(data, suffix):
             return ''.join(t.text or '' for t in node.iter('t'))
 
         names = archive.namelist()
+        if len(set(names)) != len(names) or any(entry.flag_bits & 1 for entry in entries):
+            raise ValueError("Ambiguous or encrypted package")
+        if any(name.lower().endswith('vbaproject.bin') for name in names):
+            raise ValueError("Macro-enabled packages are not supported")
         if '[Content_Types].xml' not in names:
             raise ValueError("Missing package metadata")
         if suffix == '.docx':

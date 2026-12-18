@@ -34,7 +34,7 @@ class IntelligenceTests(TestCase):
         self.assertEqual(extract_pages(Path('test.xlsx'), data), ['Sheet 1\nA1 Cost | B1 99'])
 
     def test_reject_invalid_office(self):
-        for data in (b'zip', package({'word/document.xml': '<!DOCTYPE test><test/>'}),
+        for data in (b'zip', package({'word/document.xml': '<p/>', 'word/vbaProject.bin': 'test'}), package({'word/document.xml': '<!DOCTYPE test><test/>'}),
                      package({'word/document.xml': 'x'*3200000})):
             with self.assertRaises(ExtractionError):
                 extract_pages(Path('test.docx'), data)

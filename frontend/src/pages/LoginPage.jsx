@@ -11,9 +11,10 @@ import { ArrowRight, AlertCircle, Loader2, BookOpen } from 'lucide-react'
 const hosted = import.meta.env.VITE_DEMO === 'true'
 
 export default function LoginPage() {
+  const [backup, setBackup] = useState(false)
   const [reset, setReset] = useState(false)
   const [changed, setChanged] = useState(false)
-  const mail = useMailEnabled()
+  const mail = useMailEnabled() === true
   const [code, setCode] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -31,6 +32,7 @@ export default function LoginPage() {
       if (reset) {
         await mailAction('reset', { email, password, code })
         setReset(false)
+        setBackup(false)
         setChanged(true)
         setPassword('')
         setCode('')
@@ -109,13 +111,18 @@ export default function LoginPage() {
                 placeholder={reset ? 'New password' : 'Enter your password'}
               />
             </div>
-            {reset && <p className="text-sm text-gray-600">Recovery requires a verified email. If you joined before verification, sign in and open Account security to verify your address.</p>}
-            {reset && <EmailCode email={email} purpose="reset" code={code} setCode={setCode} />}
+            {reset && !backup && <p className="text-sm text-gray-600">Recovery requires a verified email. If you joined before verification, sign in and open Account security to verify your address.</p>}
+            {reset && !backup && <EmailCode email={email} purpose="reset" code={code} setCode={setCode} />}
             {changed && <p role="status">Password changed. Sign in again.</p>}
-            {mail && <button className="text-sm text-teal-800 underline" type="button"
-              onClick={() => { setReset(!reset); setPassword(''); setCode(''); setChanged(false); setError(null) }}>
-              {reset ? 'Back to sign in' : 'Forgot your password?'}
-            </button>}
+            {reset && backup && <input type="password" autoComplete="off" aria-label="Recovery key" className="input-base" placeholder="Single-use recovery key"
+              required maxLength={51} pattern="rk_[a-f0-9]{48}" value={code} onChange={e=>setCode(e.target.value.trim())}/>}
+            {reset && mail && <button className="block text-sm text-teal-800 underline" type="button" onClick={() => {
+              setBackup(!backup); setCode(''); setError(null)
+            }}>{backup ? 'Use email instead' : 'Use a recovery key'}</button>}
+            <button className="text-sm text-teal-800 underline" type="button"
+              onClick={() => { setBackup(!mail); setReset(!reset); setPassword(''); setCode(''); setChanged(false); setError(null) }}>
+              {reset ? 'Back to sign in' : mail ? 'Forgot your password?' : 'Use a recovery key'}
+            </button>
             <button
               type="submit"
               disabled={loading}

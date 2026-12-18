@@ -25,7 +25,7 @@ export default function Usage({ token }) {
     </>}
     {ops && <section className="border-t pt-3">
       <h3 className="font-semibold">Operations · since restart</h3>
-      <p>{ops.accounts} accounts · {ops.storage.ready} ready files · {ops.storage.failed} failed files</p>
+      <p>{ops.accounts} accounts · {ops.storage.ready} ready files · {ops.storage.failed} failed files · {ops.storage.stalled} stalled</p>
       <p>{ops.feedback.positive} helpful · {ops.feedback.negative} unhelpful ratings</p>
       <p>{ops.requests.total} requests · {ops.requests.errors} server errors · {ops.requests.throttled} throttled</p>
       <p>Last 512 requests · p50 {ops.requests.p50ms} ms · p95 {ops.requests.p95ms} ms</p>

@@ -92,7 +92,8 @@ public class AuthServiceImpl implements AuthService {
         RefreshToken oldToken = refreshTokenRepository.findByToken(digest(request.refreshToken()))
                 .orElseThrow(() -> new InvalidTokenException("Invalid refresh token"));
         refreshTokenRepository.delete(oldToken);
-        if (!oldToken.getExpiryDate().isAfter(Instant.now())) {
+        if (oldToken.getSessionEpoch() != oldToken.getUser().getSessionEpoch()
+                || !oldToken.getExpiryDate().isAfter(Instant.now())) {
             throw new InvalidTokenException("Invalid refresh token");
         }
         return buildAuthResponse(oldToken.getUser());
@@ -124,6 +125,7 @@ public class AuthServiceImpl implements AuthService {
         
         RefreshToken refreshToken = RefreshToken.builder()
                 .user(user)
+                .sessionEpoch(user.getSessionEpoch())
                 .token(digest(refreshTokenString))
                 .expiryDate(Instant.now().plusMillis(jwtRefreshExpirationMs))
                 .build();

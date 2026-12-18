@@ -1,6 +1,9 @@
+import Overview from './Overview'
+import { useAppearance } from '../context/useAppearance'
+import AccountTools from './AccountTools'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BookOpen, ChartNoAxesColumn, FileText, MessageSquare, Moon, ShieldCheck, Sun, X } from 'lucide-react'
+import { LayoutGrid, BookOpen, ChartNoAxesColumn, FileText, MessageSquare, Moon, ShieldCheck, Sun, X } from 'lucide-react'
 import { workspace } from '../api/workspace'
 import Commands from './Commands'
 import Usage from './Usage'
@@ -49,7 +52,24 @@ export default function WorkspaceNav({ token, current, close }) {
   const dialog = useRef()
   const [panel, setPanel] = useState('')
   const [account, setAccount] = useState()
-  const [dark, setDark] = useState(() => localStorage.getItem('appearance') === 'dark')
+  const { dark, setDark } = useAppearance()
+  const [update, setUpdate] = useState(false)
+  useEffect(() => {
+    if (import.meta.env.VITE_DEMO !== 'true') return
+    const asset = document.querySelector('script[type=module][src]')?.getAttribute('src')
+    let checked = Date.now()
+    async function check() {
+      if (!asset || document.hidden || Date.now() - checked < 60000) return
+      checked = Date.now()
+      try {
+        const res = await fetch('/workspace/login', { cache: 'no-store', signal: AbortSignal.timeout(10000) })
+        const html = await res.text()
+        if (res.ok && html.includes('/assets/index-') && !html.includes(asset)) setUpdate(true)
+      } catch { /* Offline tabs keep the current workspace. */ }
+    }
+    document.addEventListener('visibilitychange', check)
+    return () => document.removeEventListener('visibilitychange', check)
+  }, [])
   useEffect(() => {
     let active = true
     workspace(token, '/email').then(data => { if (active) setAccount(data) }).catch(() => { if (active) setAccount(null) })
@@ -65,7 +85,9 @@ export default function WorkspaceNav({ token, current, close }) {
       <span className="text-[13px] font-semibold tracking-tight">Knowledge Assistant</span>
       <Commands dark={dark} setDark={setDark}/>
     </div>
+    {update && <p role="status" className="px-4 py-2 text-xs bg-teal-50">An update is ready. Finish your work, then <button className="underline" onClick={() => location.reload()}>reload and sign in</button>.</p>}
     <nav aria-label="Workspace" className="workspace-nav">
+      <button onClick={() => open('Overview')}><LayoutGrid/>Overview</button>
       {[[MessageSquare,'Chat','/chat'],[FileText,'Documents','/documents']].map(([Icon,name,path]) =>
         <button key={name} aria-current={current === name ? 'page' : undefined}
           onClick={() => current === name ? close() : navigate(path)}><Icon/>{name}</button>)}
@@ -76,13 +98,18 @@ export default function WorkspaceNav({ token, current, close }) {
       <button onClick={() => setDark(!dark)}>{dark ? <Sun/> : <Moon/>}{dark ? 'Light mode' : 'Dark mode'}</button>
     </nav>
     <dialog ref={dialog} onClose={e => { if (!e.currentTarget.open) setPanel('') }} aria-labelledby="panel-title"
-      className="m-auto w-[min(92vw,440px)] rounded-2xl bg-white p-6 text-sm shadow-xl backdrop:bg-black/40">
+      className="m-auto max-h-[85dvh] overflow-y-auto w-[min(92vw,460px)] rounded-2xl bg-white p-6 text-sm shadow-xl backdrop:bg-black/40">
       <div className="flex items-center justify-between mb-5">
         <h2 id="panel-title" className="font-semibold text-lg">{panel}</h2>
         <button aria-label="Close panel" onClick={() => dialog.current.close()}><X size={18}/></button>
       </div>
+      {panel === 'Overview' && <Overview token={token} go={(path,state) => {
+        dialog.current.close()
+        close()
+        navigate(path, { state })
+      }}/>}
       {panel === 'Usage' && <Usage token={token}/>}
-      {panel === 'Account security' && <Security token={token} account={account} refresh={setAccount}/>}
+      {panel === 'Account security' && <><Security token={token} account={account} refresh={setAccount}/><AccountTools token={token}/></>}
     </dialog>
   </>
 }

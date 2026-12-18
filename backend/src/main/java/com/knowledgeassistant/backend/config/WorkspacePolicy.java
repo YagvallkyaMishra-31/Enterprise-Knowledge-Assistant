@@ -55,6 +55,8 @@ public class WorkspacePolicy implements WebMvcConfigurer, HandlerInterceptor {
                 || com.knowledgeassistant.backend.controller.EmailVerificationController.class.isAssignableFrom(method.getBeanType())) {
             reserve("mail-minute", "minute", 4);
             reserve("mail-day", "day", 30);
+        } else if (com.knowledgeassistant.backend.controller.SecurityCenterController.class.isAssignableFrom(method.getBeanType())) {
+            reserve("key:" + id, "minute", 4);
         } else if (AuthController.class.isAssignableFrom(method.getBeanType())) {
             if (!"logout".equals(method.getMethod().getName())) reserve("auth", "minute", 15);
         } else if (method.getBeanType() == ChatController.class) {

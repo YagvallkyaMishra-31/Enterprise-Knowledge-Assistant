@@ -69,6 +69,10 @@ public class MailChallenges {
         }
     }
 
+    public void invalidateReset(String email) {
+        db.update("DELETE FROM mail_challenges WHERE address_hash=? AND purpose='reset'", hash(email));
+    }
+
     public void consume(String email, String purpose, String code) {
         if (!enabled() || code == null || db.update("""
             DELETE FROM mail_challenges WHERE address_hash=? AND purpose=? AND digest=? AND expires_at>now()

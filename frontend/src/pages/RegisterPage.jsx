@@ -110,15 +110,16 @@ export default function RegisterPage() {
                 placeholder="Minimum 8 characters"
               />
             </div>
-            {mail && <EmailCode email={email} purpose="register" code={code} setCode={setCode} />}
+            {mail === 'error' && <p role="alert">Could not check verification settings. Reload to try again.</p>}
+            {mail === true && <EmailCode email={email} purpose="register" code={code} setCode={setCode} />}
             {hosted && <>
               <label className="block text-xs leading-5 text-gray-600">
-                <input id="consent" required type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /> I agree to processing by Render, Neon, Cloudflare and Groq. I will use non-sensitive sample files only. Documents and cited answers expire after seven days. Account and other chat data remain until account deletion. Provider retention may differ.
+                <input id="consent" required type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /> I agree to processing by Render, Neon, Cloudflare and Groq. Brevo handles verification and recovery emails. I will use non-sensitive sample files only. Documents and cited answers expire after seven days. Account and other chat data remain until account deletion. Provider retention may differ.
               </label>
             </>}
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || mail === null || mail === 'error'}
               className="btn-primary w-full mt-1"
             >
               {loading ? (

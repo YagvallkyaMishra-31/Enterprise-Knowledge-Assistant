@@ -84,3 +84,15 @@ jobs:
 
       - name: Build production bundle
         run: npm run build
+
+      - name: Exercise account verification and theme switching in Chrome
+        env:
+          VITE_DEMO: "true"
+          PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
+        run: |
+          npm run build
+          node_modules/.bin/vite preview --host 127.0.0.1 --strictPort &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4173/workspace/login >/dev/null
+          node tests/legacy-email.mjs

@@ -3,7 +3,7 @@ import { createSession } from '../api/chat'
 import Usage from '../components/Usage'
 import { workspace } from '../api/workspace'
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { listDocuments, uploadDocument, retryDocument, deleteDocument } from '../api/documents'
 import {
@@ -60,6 +60,11 @@ export default function DocumentsPage() {
   const ready = docs.filter(d => d.uploadStatus === 'READY').length
   const hosted = import.meta.env.VITE_DEMO === 'true'
   const [filter,setFilter] = useState('')
+  const location = useLocation()
+  useEffect(() => {
+    setCollection(location.state?.collection || '')
+    setFilter(location.state?.file || '')
+  }, [location])
   const [opening,setOpening] = useState(null)
   const matches = docs.filter(doc => (!collection || doc.collection===collection)
     && doc.filename.toLowerCase().includes(filter.trim().toLowerCase()))
@@ -149,6 +154,7 @@ export default function DocumentsPage() {
         file = await scan(file,setProgress)
         setProgress('Uploading recognized text…')
       }
+      if (!ocr) setProgress('Uploading file…')
       await uploadDocument(token, file)
       setCollection('')
       setFilter('')

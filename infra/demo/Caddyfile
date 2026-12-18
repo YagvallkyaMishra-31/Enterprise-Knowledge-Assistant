@@ -45,6 +45,7 @@
         respond 404
     }
     handle /workspace/* {
+        header Cache-Control "no-store"
         root * /app/public
         rewrite * /index.html
         file_server

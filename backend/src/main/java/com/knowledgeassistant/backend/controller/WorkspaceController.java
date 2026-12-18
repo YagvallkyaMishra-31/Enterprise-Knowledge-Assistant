@@ -91,6 +91,51 @@ public class WorkspaceController {
             """, body.helpful(), user.getId(), id));
     }
 
+    public record Selection(boolean selected) {}
+
+    @PutMapping("/answers/{id}/bookmark")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void bookmark(@PathVariable UUID id, @RequestBody Selection body,
+                         @AuthenticationPrincipal CustomUserDetails user) {
+        changed(db.update("""
+            UPDATE qa_pairs q SET bookmarked=? FROM chat_sessions s
+            WHERE q.chat_session_id=s.id AND s.user_id=? AND q.id=?
+            """, body.selected(), user.getId(), id));
+    }
+
+    @PutMapping("/sessions/{id}/pin")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void pin(@PathVariable UUID id, @RequestBody Selection body,
+                    @AuthenticationPrincipal CustomUserDetails user) {
+        changed(db.update("UPDATE chat_sessions SET pinned=? WHERE user_id=? AND id=?",
+                body.selected(), user.getId(), id));
+    }
+
+    @GetMapping("/library")
+    public Map<String,Object> library(@AuthenticationPrincipal CustomUserDetails user) {
+        return Map.of("pins", db.queryForList("SELECT id FROM chat_sessions WHERE user_id=? AND pinned",
+                UUID.class, user.getId()), "answers", db.queryForList("""
+            SELECT q.id,q.chat_session_id AS session,q.question FROM qa_pairs q
+            JOIN chat_sessions s ON q.chat_session_id=s.id
+            WHERE s.user_id=? AND q.bookmarked ORDER BY q.created_at DESC
+            """, user.getId()));
+    }
+
+    @GetMapping("/export")
+    public Map<String,Object> export(@AuthenticationPrincipal CustomUserDetails user) {
+        UUID id = user.getId();
+        return Map.of("profile", db.queryForMap("SELECT email,display_name,created_at,verified FROM users WHERE id=?",id),
+            "documents", db.queryForList("""
+                SELECT id,filename,collection_name,upload_status,created_at,delete_after FROM documents WHERE user_id=?
+                """,id),
+            "sessions", db.queryForList("SELECT id,title,pinned,created_at FROM chat_sessions WHERE user_id=?",id),
+            "answers", db.queryForList("""
+                SELECT q.id,q.chat_session_id,q.created_at,q.question,q.answer,q.helpful,q.bookmarked,
+                    q.context_chunks::text AS citations FROM qa_pairs q JOIN chat_sessions s ON s.id=q.chat_session_id
+                WHERE s.user_id=? ORDER BY q.created_at
+                """,id));
+    }
+
     @GetMapping("/usage")
     public Map<String, Object> usage(@AuthenticationPrincipal CustomUserDetails user) {
         var data = db.queryForMap("""
@@ -121,11 +166,13 @@ public class WorkspaceController {
                            count(*) FILTER (WHERE helpful=false) AS negative FROM qa_pairs
                     """), "requests", metrics.summary(), "daily", db.queryForList("""
             SELECT bucket, requests FROM workspace_usage
-            WHERE bucket IN ('registrations','daily-question','upload','session')
+            WHERE bucket IN ('mail-day','registrations','daily-question','upload','session')
               AND period=date_trunc('day',now(),'UTC')
             """), "storage", db.queryForMap("""
             SELECT count(*) AS files, coalesce(sum(octet_length(content)),0) AS bytes,
                 count(*) FILTER (WHERE upload_status='FAILED') AS failed,
+                count(*) FILTER (WHERE upload_status IN ('PENDING','PROCESSING')
+                    AND d.updated_at < now()-interval '10 minutes') AS stalled,
                 count(*) FILTER (WHERE upload_status='READY') AS ready
             FROM document_originals o JOIN documents d ON o.document_id=d.id
             """));
