@@ -1,0 +1,51 @@
+// Run against a local VITE_DEMO=true preview. Intercept all workspace API calls.
+import puppeteer from 'puppeteer'
+import assert from 'node:assert/strict'
+
+const browser = await puppeteer.launch({ headless: true })
+try {
+  const page = await browser.newPage()
+  const email = 'legacy@example.invalid'
+  let verified = false
+  let sent = false
+  await page.setRequestInterception(true)
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname
+    if (!path.startsWith('/workspace/api/')) return request.continue()
+    function reply(status, body) {
+      return request.respond({ status, contentType: 'application/json', body: JSON.stringify(body) })
+    }
+    if (path.endsWith('/auth/mail')) return reply(200, true)
+    if (path.endsWith('/auth/login')) return reply(200, {accessToken:'fixture', expiresIn:900000})
+    if (path.endsWith('/workspace/email')) {
+      assert.equal(request.headers().authorization, 'Bearer fixture')
+      if (request.method() === 'GET') return reply(200, {email, enabled:true, verified})
+      if (request.method() === 'POST') {
+        sent = true
+        return reply(202)
+      }
+      if (sent && request.postData() === JSON.stringify({code:'valid'})) {
+        verified = true
+        return reply(204)
+      }
+      return reply(400)
+    }
+    return reply(200, [])
+  })
+  await page.goto('http://127.0.0.1:4173/workspace/login')
+  await page.locator('#login-email').fill(email)
+  await page.locator('#login-password').fill('fixture-password')
+  await page.click('button[type=submit]')
+  const click = text => page.locator('::-p-text(' + text + ')').click()
+  await click('Account security')
+  await click('Send verification code')
+  for (const code of ['invalid','valid']) {
+    await page.locator('[aria-label="Verification code"]').fill(code)
+    await click('Verify email')
+    await page.waitForFunction(text => document.body.innerText.includes(text), {}, code === 'valid' ? 'Password recovery enabled' : 'Check your code')
+    assert.equal(verified, code === 'valid')
+  }
+  console.log('PASS legacy account verification UI with mocked API')
+} finally {
+  await browser.close()
+}
