@@ -302,7 +302,7 @@ export default function ChatPage() {
               <button
                 key={s.id} aria-current={s.id === sessionId ? "true" : undefined} disabled={streaming}
                 onClick={() => { setMenuOpen(false); navigate(`/chat/${s.id}`) }}
-                className={`w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-lg text-[13px] transition-colors ${
+                className={`w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-lg text-[13px] ${
                   s.id === sessionId
                     ? 'bg-[#f0fdfa] text-[#0f766e] font-medium'
                     : 'text-[#525252] hover:bg-[#fafafa]'
@@ -319,7 +319,7 @@ export default function ChatPage() {
         <div className="border-t border-[#e5e5e5] px-3 py-2 space-y-0.5">
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-2.5 text-[13px] text-[#737373] hover:text-[#dc2626] px-2.5 py-2 rounded-lg hover:bg-red-50 transition-colors"
+            className="w-full flex items-center gap-2.5 text-[13px] text-[#737373] hover:text-[#dc2626] px-2.5 py-2 rounded-lg hover:bg-red-50"
           >
             <LogOut size={13} className="shrink-0" />
             <span className="font-medium">Sign out</span>
@@ -419,7 +419,7 @@ export default function ChatPage() {
               <input type="checkbox" checked={followUp} disabled={streaming} onChange={e => setFollowUp(e.target.checked)} /> Include up to 3 recent questions for context
             </label>}
             <form onSubmit={handleSend} className="px-3 sm:px-6 pb-5 pt-2">
-              <div className="flex items-center gap-2 bg-white border border-[#d9d9d9] rounded-xl px-4 py-2.5 focus-within:border-[#0f766e] focus-within:shadow-[0_0_0_3px_rgba(15,118,110,0.08)] transition-all">
+              <div className="flex items-center gap-2 bg-white border border-[#d9d9d9] rounded-xl px-4 py-2.5 focus-within:border-[#0f766e] focus-within:shadow-[0_0_0_3px_rgba(15,118,110,0.08)] transition-shadow">
                 <input
                   ref={inputRef} maxLength={1500} aria-label="Your question"
                   type="text"
@@ -432,7 +432,7 @@ export default function ChatPage() {
                 <button
                   type="submit" aria-label="Send question"
                   disabled={!input.trim() || streaming || loadingMessages}
-                  className="w-10 h-10 flex items-center justify-center bg-[#0f766e] hover:bg-[#115e59] disabled:opacity-25 disabled:hover:bg-[#0f766e] text-white rounded-lg transition-colors shrink-0"
+                  className="w-10 h-10 flex items-center justify-center bg-[#0f766e] hover:bg-[#115e59] disabled:opacity-25 disabled:hover:bg-[#0f766e] text-white rounded-lg shrink-0"
                 >
                   {streaming ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
                 </button>

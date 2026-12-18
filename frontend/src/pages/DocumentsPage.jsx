@@ -223,7 +223,7 @@ export default function DocumentsPage() {
           {import.meta.env.VITE_DEMO === 'true' && <button onClick={removeAccount} className="text-xs px-2 py-2 text-red-700">Delete beta account</button>}
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-2 text-[13px] text-[#737373] hover:text-[#dc2626] px-2 py-1.5 rounded-md hover:bg-red-50 transition-colors"
+            className="w-full flex items-center gap-2 text-[13px] text-[#737373] hover:text-[#dc2626] px-2 py-1.5 rounded-md hover:bg-red-50"
           >
             <LogOut size={13} /> Sign out
           </button>
@@ -322,7 +322,7 @@ export default function DocumentsPage() {
                 </thead>
                 <tbody className="block md:table-row-group">
                   {matches.map((doc, i) => (
-                    <tr key={doc.id} className={`grid grid-cols-[1fr_auto] md:table-row items-center border-b border-[#f5f5f5] last:border-0 hover:bg-[#fafafa] transition-colors ${i % 2 === 0 ? '' : 'bg-[#fcfcfc]'}`}>
+                    <tr key={doc.id} className={`grid grid-cols-[1fr_auto] md:table-row items-center border-b border-[#f5f5f5] last:border-0 hover:bg-[#fafafa] ${i % 2 === 0 ? '' : 'bg-[#fcfcfc]'}`}>
                       <td className="col-span-2 px-5 py-3 flex items-center gap-2.5">
                         <div className="w-7 h-7 rounded-md bg-[#f5f7f4] flex items-center justify-center shrink-0">
                           <FileText size={13} className="text-[#63716d]" />
@@ -354,7 +354,7 @@ export default function DocumentsPage() {
                           onClick={() => handleDelete(doc)}
                           disabled={deleteId !== null}
                           aria-label={`Delete ${doc.filename}`}
-                          className="text-gray-500 hover:text-[#dc2626] disabled:opacity-30 transition-colors p-3 md:p-2 rounded-lg hover:bg-red-50"
+                          className="text-gray-500 hover:text-[#dc2626] disabled:opacity-30 p-3 md:p-2 rounded-lg hover:bg-red-50"
                           title="Delete document"
                         >
                           {deleteId === doc.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}

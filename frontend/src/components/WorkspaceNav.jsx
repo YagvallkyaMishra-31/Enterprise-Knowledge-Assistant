@@ -75,7 +75,7 @@ export default function WorkspaceNav({ token, current, close }) {
       </button>
       <button onClick={() => setDark(!dark)}>{dark ? <Sun/> : <Moon/>}{dark ? 'Light mode' : 'Dark mode'}</button>
     </nav>
-    <dialog ref={dialog} onClose={() => setPanel('')} aria-labelledby="panel-title"
+    <dialog ref={dialog} onClose={e => { if (!e.currentTarget.open) setPanel('') }} aria-labelledby="panel-title"
       className="m-auto w-[min(92vw,440px)] rounded-2xl bg-white p-6 text-sm shadow-xl backdrop:bg-black/40">
       <div className="flex items-center justify-between mb-5">
         <h2 id="panel-title" className="font-semibold text-lg">{panel}</h2>

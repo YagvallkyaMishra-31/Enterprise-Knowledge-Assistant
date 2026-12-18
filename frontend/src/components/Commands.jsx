@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react'
+import {useLayoutEffect, useEffect, useRef, useState} from 'react'
 import {useNavigate} from 'react-router-dom'
 import {Command} from 'lucide-react'
 
@@ -6,7 +6,7 @@ export default function Commands({ dark, setDark }) {
   const dialog = useRef()
   const navigate = useNavigate()
   const [query,setQuery] = useState('')
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     document.documentElement.classList.toggle('night',dark)
     localStorage.setItem('appearance',dark?'dark':'light')
     return ()=>document.documentElement.classList.remove('night')

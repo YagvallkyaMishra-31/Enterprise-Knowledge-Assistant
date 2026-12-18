@@ -37,7 +37,14 @@ try {
   await page.locator('#login-password').fill('fixture-password')
   await page.click('button[type=submit]')
   const click = text => page.locator('::-p-text(' + text + ')').click()
-  await click('Account security')
+  await click('Dark mode')
+  await page.waitForSelector('html.night')
+  await click('Usage')
+  await page.evaluate(() => {
+    document.querySelector('[aria-label="Close panel"]').click()
+    Array.from(document.querySelectorAll('.workspace-nav button'))
+      .find(button => button.textContent.includes('Account security')).click()
+  })
   await click('Send verification code')
   for (const code of ['invalid','valid']) {
     await page.locator('[aria-label="Verification code"]').fill(code)
