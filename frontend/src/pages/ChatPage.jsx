@@ -1,5 +1,5 @@
 import Reader from '../components/Reader'
-import Commands from '../components/Commands'
+import WorkspaceNav from '../components/WorkspaceNav'
 import { listDocuments } from '../api/documents'
 import { exportChat, workspace } from '../api/workspace'
 import Bookplate from '../components/Bookplate'
@@ -8,7 +8,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { listSessions, createSession, getSessionMessages, askQuestionStream, parseSSEStream } from '../api/chat'
 import {
-  Plus, Send, FileText, LogOut, MessageSquare, AlertCircle,
+  Plus, Send, LogOut, MessageSquare, AlertCircle,
   Loader2, BookOpen, ShieldAlert, ChevronRight
 } from 'lucide-react'
 
@@ -276,16 +276,7 @@ export default function ChatPage() {
         {menuOpen ? 'Close menu' : '☰  Workspace menu'}
       </button>
       <aside id="workspace-menu" className={`${menuOpen ? 'flex' : 'hidden'} md:flex w-full md:w-[260px] max-h-[65dvh] md:max-h-none overflow-y-auto shrink-0 bg-white border-r border-[#e5e5e5] flex-col`}>
-        {/* Sidebar header */}
-        <div className="h-[52px] shrink-0 flex items-center gap-2.5 px-4 border-b border-[#e5e5e5]">
-          <div className="w-7 h-7 rounded-md bg-[#103d3b] flex items-center justify-center">
-            <BookOpen size={14} className="text-white" strokeWidth={2.2} />
-          </div>
-          <span className="text-[13px] font-semibold text-[#1a1a1a] tracking-tight">
-            Knowledge Assistant
-          </span><Commands />
-        </div>
-
+        <WorkspaceNav token={token} current="Chat" close={() => setMenuOpen(false)} />
         {/* New chat button */}
         {sessionId && <div className="px-3 pt-3">
           <button
@@ -298,9 +289,10 @@ export default function ChatPage() {
           </button>
         </div>}
 
+        <h2 className="px-5 mt-5 text-xs font-semibold text-gray-600">Conversations</h2>
         <input type="search" aria-label="Search conversation titles" placeholder="Search titles" value={search}
           onChange={e => setSearch(e.target.value)} className="mx-3 mt-3 border border-gray-200 rounded-lg px-3 py-2 text-sm min-w-0" />
-        <nav className="flex-1 overflow-auto custom-scrollbar px-2 py-2 space-y-0.5">
+        <nav className="flex-1 min-h-32 overflow-auto custom-scrollbar px-2 py-2 space-y-0.5">
           {loadingSessions ? (
             <div className="space-y-2 px-1 pt-2">{[1, 2, 3].map(i => <div key={i} className="skeleton h-8 w-full" />)}</div>
           ) : sessions.length === 0 ? (
@@ -308,7 +300,7 @@ export default function ChatPage() {
           ) : (
             sessions.filter(s => s.title?.toLowerCase().includes(search.toLowerCase())).map(s => (
               <button
-                key={s.id} disabled={streaming}
+                key={s.id} aria-current={s.id === sessionId ? "true" : undefined} disabled={streaming}
                 onClick={() => { setMenuOpen(false); navigate(`/chat/${s.id}`) }}
                 className={`w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-lg text-[13px] transition-colors ${
                   s.id === sessionId
@@ -325,13 +317,6 @@ export default function ChatPage() {
 
         {/* Sidebar footer */}
         <div className="border-t border-[#e5e5e5] px-3 py-2 space-y-0.5">
-          <button
-            onClick={() => navigate('/documents')}
-            className="w-full text-left flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] text-[#525252] hover:bg-[#fafafa] transition-colors"
-          >
-            <FileText size={14} className="opacity-60 shrink-0" />
-            <span className="font-medium">Documents</span>
-          </button>
           <button
             onClick={handleLogout}
             className="w-full flex items-center gap-2.5 text-[13px] text-[#737373] hover:text-[#dc2626] px-2.5 py-2 rounded-lg hover:bg-red-50 transition-colors"
@@ -382,7 +367,7 @@ export default function ChatPage() {
               </div>
             </details>
             {/* Messages */}
-            <div className="flex-1 overflow-auto custom-scrollbar px-4 sm:px-6 py-6">
+            <div className="flex-1 min-h-32 overflow-auto custom-scrollbar px-4 sm:px-6 py-6">
               {loadingMessages ? (
                 <div className="space-y-3">{[1, 2, 3, 4].map(i => <div key={i} className="skeleton h-14 w-3/4" style={{ marginLeft: i % 2 === 0 ? 'auto' : 0 }} />)}</div>
               ) : messages.length === 0 && !streaming ? (

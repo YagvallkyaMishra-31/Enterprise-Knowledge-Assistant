@@ -1,4 +1,4 @@
-import Commands from '../components/Commands'
+import WorkspaceNav from '../components/WorkspaceNav'
 import { createSession } from '../api/chat'
 import Usage from '../components/Usage'
 import { workspace } from '../api/workspace'
@@ -8,7 +8,7 @@ import { useAuth } from '../context/AuthContext'
 import { listDocuments, uploadDocument, retryDocument, deleteDocument } from '../api/documents'
 import {
   Trash2, FileText, CheckCircle2, Clock, AlertCircle,
-  Loader2, LogOut, MessageSquare, XCircle, BookOpen, Plus
+  Loader2, LogOut, XCircle, Plus
 } from 'lucide-react'
 
 const STATUS_CONFIG = {
@@ -217,36 +217,9 @@ export default function DocumentsPage() {
         {menuOpen ? 'Close menu' : '☰  Workspace menu'}
       </button>
       <aside id="workspace-menu" className={`${menuOpen ? 'flex' : 'hidden'} md:flex w-full md:w-[260px] max-h-[65dvh] md:max-h-none overflow-y-auto shrink-0 bg-white border-r border-[#e5e5e5] flex-col`}>
-        {/* Sidebar header */}
-        <div className="h-[52px] shrink-0 flex items-center gap-2.5 px-4 border-b border-[#e5e5e5]">
-          <div className="w-7 h-7 rounded-md bg-[#103d3b] flex items-center justify-center">
-            <BookOpen size={14} className="text-white" strokeWidth={2.2} />
-          </div>
-          <span className="text-[13px] font-semibold text-[#1a1a1a] tracking-tight">
-            Knowledge Assistant
-          </span><Commands />
-        </div>
-
-        {/* Main Nav */}
-        <nav className="flex-1 px-3 py-3 space-y-0.5">
-          <button
-            onClick={() => navigate('/chat')}
-            className="w-full text-left flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] text-[#525252] hover:bg-[#fafafa] transition-colors"
-          >
-            <MessageSquare size={14} className="opacity-60 shrink-0" />
-            <span className="font-medium">Chat</span>
-          </button>
-          <button
-            onClick={() => navigate('/documents')}
-            className="w-full text-left flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] text-[#0f766e] bg-[#f0fdfa] transition-colors"
-          >
-            <FileText size={14} className="opacity-80 shrink-0" />
-            <span className="font-medium">Documents</span>
-          </button>
-        </nav>
-
+        <WorkspaceNav token={token} current="Documents" close={() => setMenuOpen(false)} />
         {/* Sidebar footer */}
-        <div className="border-t border-[#e5e5e5] px-3 py-2 space-y-0.5">
+        <div className="mt-auto border-t border-[#e5e5e5] px-3 py-2 space-y-0.5">
           {import.meta.env.VITE_DEMO === 'true' && <button onClick={removeAccount} className="text-xs px-2 py-2 text-red-700">Delete beta account</button>}
           <button
             onClick={handleLogout}

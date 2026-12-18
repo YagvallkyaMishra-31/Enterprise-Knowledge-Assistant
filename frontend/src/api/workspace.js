@@ -7,7 +7,7 @@ export async function workspace(token, path, method = 'GET', data) {
   })
   if (!response.ok) throw new Error(response.status === 401 ? 'Please sign in again.' :
     response.status === 404 ? 'This item is no longer available.' : 'Could not complete this action. Please retry.')
-  if (response.status !== 204) return response.json()
+  if (response.status !== 204 && response.status !== 202) return response.json()
 }
 
 export function exportChat(messages) {

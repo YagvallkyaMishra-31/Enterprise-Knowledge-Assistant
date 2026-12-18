@@ -51,7 +51,8 @@ public class WorkspacePolicy implements WebMvcConfigurer, HandlerInterceptor {
     }
 
     private void reserveRequest(HandlerMethod method, java.util.UUID id) {
-        if (com.knowledgeassistant.backend.controller.MailController.class.isAssignableFrom(method.getBeanType())) {
+        if (com.knowledgeassistant.backend.controller.MailController.class.isAssignableFrom(method.getBeanType())
+                || com.knowledgeassistant.backend.controller.EmailVerificationController.class.isAssignableFrom(method.getBeanType())) {
             reserve("mail-minute", "minute", 4);
             reserve("mail-day", "day", 30);
         } else if (method.getBeanType() == AuthController.class) {

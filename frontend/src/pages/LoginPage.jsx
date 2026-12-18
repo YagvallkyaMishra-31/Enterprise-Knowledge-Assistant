@@ -109,6 +109,7 @@ export default function LoginPage() {
                 placeholder={reset ? 'New password' : 'Enter your password'}
               />
             </div>
+            {reset && <p className="text-sm text-gray-600">Recovery requires a verified email. If you joined before verification, sign in and open Account security to verify your address.</p>}
             {reset && <EmailCode email={email} purpose="reset" code={code} setCode={setCode} />}
             {changed && <p role="status">Password changed. Sign in again.</p>}
             {mail && <button className="text-sm text-teal-800 underline" type="button"

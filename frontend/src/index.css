@@ -173,14 +173,53 @@
 
 @layer components {
   :focus-visible {outline: 2px solid #0d9488; outline-offset: 3px}
+  .workspace-nav {
+    display: grid;
+    gap: 3px;
+    padding: 12px;
+    border-bottom: 1px solid #e5e5e5;
+  }
+  .workspace-nav button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    font-size: 13px;
+    font-weight: 500;
+    border-radius: 9px;
+    color: #455452;
+  }
+  .workspace-nav svg {width: 16px; height: 16px}
+  .workspace-nav button:hover {background: #f4f7f7}
+  .workspace-nav [aria-current] {background: #e4f5f1; color: #115e59}
+  @media (max-width:767px) {
+    .workspace-nav {grid-template-columns: 1fr 1fr}
+    .workspace-nav button {padding: 9px 5px; gap: 6px; flex-wrap: wrap}
+  }
+}
+
+/* Surface and foreground overrides must share the utility layer. */
+@layer utilities {
   .night {color-scheme:dark}
-  .night body, .night .h-dvh {background:#0d191a;color:#e5efee}
-  .night :is(.bg-white,dialog,select,input:not([type=checkbox]),.bg-teal-50,blockquote,[class*="bg-[#f"],[class*="bg-[#e"]) {background:#162729;color:#edf6f5}
-  .night :is(h1,h2,h3,span,p,button,summary,label,th,td,div):not(.btn-primary):not([class*="text-white"]) {color:#d2e4e2}
-  .night :is(button:hover,button:focus-visible,summary:hover) {background-color:#235351}
-  .night :is(.border,.border-b,.border-r,.border-t,.border-l) {border-color:#345052}
+  .night body, .night .h-dvh, .night [class~="bg-[#f5f7f4]"] {background:#0c1619;color:#e5efee}
+  .night :is(.bg-white,dialog,select,input:not([type=checkbox]),.input-base,[class~="bg-[#fafafa]"],[class~="bg-[#fcfcfc]"]) {background:#162529;color:#edf6f5}
+  .night :is(.bg-teal-50,blockquote,[class~="bg-[#edf5ee]"],[class~="bg-[#f0faf6]"],[class~="bg-[#f0fdfa]"],.bg-emerald-50) {background:#143334;color:#cdf5ec}
+  .night :is([class*="text-[#"],[class*="text-gray-"],textarea,.workspace-nav button) {color:#dbe7e7}
+  .night :is([class*="text-teal-"],[class~="text-[#0f766e]"],.text-emerald-700) {color:#80e5d3}
+  .night :is(.bg-amber-50,[class~="bg-[#fffbeb]"]) {background:#382d1b}
+  .night :is(.text-amber-700,.text-amber-900,[class~="text-[#92400e]"],[class~="text-[#a16207]"]) {color:#ffda91}
+  .night .bg-blue-50 {background:#17304b}
+  .night .text-blue-700 {color:#afd6ff}
+  .night :is(.bg-red-50,[class~="bg-[#fef2f2]"]) {background:#412629}
   .night :is([role=alert],.text-red-700) {color:#ffbaba}
-  .night input::placeholder {color:#a4bfbe}
+  .night :is(.border,.border-b,.border-r,.border-t,.border-l,.workspace-nav,.input-base) {border-color:#34484b}
+  .night :is(input,textarea)::placeholder {color:#a4bfbe}
+  .night button:not(.btn-primary):is(:hover,:focus-visible), .night summary:hover {background-color:#254346;color:white}
+  .night nav button[aria-current] {background:#184743;color:#a4fff0}
+  .night tbody tr:hover {background:#20383c}
+  .night .workspace-nav button[aria-current] {color:#abf7eb}
+  .night .skeleton {background:#263c41}
+  .night :focus-visible {outline-color:#63d4c2}
   @media(prefers-reduced-motion:reduce) {
     *,*::before,*::after {transition-duration:0s!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
   }
