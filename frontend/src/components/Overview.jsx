@@ -3,6 +3,10 @@ import { listSessions } from '../api/chat'
 import { listDocuments } from '../api/documents'
 import { workspace } from '../api/workspace'
 
+function count(value, noun) {
+  return value + ' ' + noun + (value === 1 ? '' : 's')
+}
+
 export default function Overview({ token, go }) {
   const [query, setQuery] = useState('')
   const [data, setData] = useState()
@@ -24,7 +28,7 @@ export default function Overview({ token, go }) {
       .map(c => [pins.includes(c.id) ? 'Pinned' : 'Chat', c.title || 'Untitled', '/chat/' + c.id]),
   ].filter(([,name]) => name.toLowerCase().includes(query.trim().toLowerCase()))
   return <div className="space-y-3">
-    <p>{docs.filter(d => d.uploadStatus === 'READY').length} ready files · {chats.length} chats · {answers.length} saved answers</p>
+    <p>{count(docs.filter(d => d.uploadStatus === 'READY').length, 'ready file')} · {count(chats.length, 'chat')} · {count(answers.length, 'saved answer')}</p>
     <input type="search" aria-label="Search workspace" className="input-base" placeholder="Files, collections, saved questions and chats"
       value={query} onChange={e => setQuery(e.target.value)}/>
     <div className="max-h-[46dvh] overflow-auto">

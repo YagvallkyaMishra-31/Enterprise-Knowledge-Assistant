@@ -17,6 +17,8 @@ try {
     }
     if (path.endsWith('/auth/mail')) return reply(200, true)
     if (path.endsWith('/auth/login')) return reply(200, {accessToken:'fixture', expiresIn:900000})
+    if (path.endsWith('/workspace/library')) return reply(200, { pins:[], answers:[{id:'saved', session:'one', question:'What is due?'}] })
+    if (path.endsWith('/chat/sessions')) return reply(200, [{id:'one', title:'My chat'}])
     if (path.endsWith('/workspace/email')) {
       assert.equal(request.headers().authorization, 'Bearer fixture')
       if (request.method() === 'GET') return reply(200, {email, enabled:true, verified})
@@ -39,6 +41,12 @@ try {
   const click = text => page.locator('::-p-text(' + text + ')').click()
   await click('Dark mode')
   await page.waitForSelector('html.night')
+  assert.equal(await page.$eval('#workspace-menu', el => getComputedStyle(el).backgroundColor), 'rgb(22, 37, 41)')
+  await click('Overview')
+  await page.waitForFunction(() => document.body.innerText.includes('0 ready files · 1 chat · 1 saved answer'))
+  await page.locator('[aria-label="Search workspace"]').fill('due')
+  await page.waitForFunction(() => document.querySelector('dialog[open]').innerText.includes('What is due?'))
+  await page.click('[aria-label="Close panel"]')
   await click('Usage')
   await page.evaluate(() => {
     document.querySelector('[aria-label="Close panel"]').click()
