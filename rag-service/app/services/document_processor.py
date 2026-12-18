@@ -1,11 +1,12 @@
 """Claim one upload attempt and publish its chunks atomically."""
 import logging
 from pathlib import Path
+from itertools import islice
 
 from app.core.chunking import chunk_pages
 from app.core.config import settings
 from app.core.db import get_db_connection
-from app.core.embeddings import EmbeddingError, get_embedding
+from app.core.embeddings import EmbeddingError, embed_passages
 from app.core.extraction import ExtractionError, extract_pages
 
 logger = logging.getLogger(__name__)
@@ -44,16 +45,22 @@ def process_document(document_id: str, user_id: str, file_path: str, attempt_id:
                     original = bytes(row[0])
             pages = extract_pages(path) if original is None else extract_pages(path, original)
             pdf = path.suffix.lower() == ".pdf"
-            chunks = list(chunk_pages(pages, pdf))
+            if original is not None and sum(len(page) for page in pages) > 24000:
+                raise ExtractionError("Use a shorter file with at most 24,000 extracted characters.")
+            passages = chunk_pages(pages, pdf)
+            chunks = list(islice(passages, 25) if original is not None else passages)
             if original is not None and len(chunks) > 24:
                 raise ExtractionError("Use a shorter document with at most 24 passages.")
             if not chunks:
                 raise ExtractionError("No readable text. Upload a text file or a searchable PDF.")
 
+            vectors = embed_passages([chunk[1] for chunk in chunks])
+            # Finish bounded hosted inference before acquiring write locks.
+            if original is not None:
+                vectors = list(vectors)
             with conn, conn.cursor() as cur:
                 cur.execute("DELETE FROM document_chunks WHERE document_id=%s", (document_id,))
-                for index, text, page in chunks:
-                    embedding = get_embedding(text)
+                for (index, text, page), embedding in zip(chunks, vectors, strict=True):
                     cur.execute("""
                         INSERT INTO document_chunks
                         (document_id, content, chunk_index, embedding, page_number, embedding_model)

@@ -4,7 +4,7 @@ import { listDocuments } from '../api/documents'
 import { exportChat, workspace } from '../api/workspace'
 import Bookplate from '../components/Bookplate'
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { listSessions, createSession, getSessionMessages, askQuestionStream, parseSSEStream } from '../api/chat'
 import {
@@ -92,6 +92,7 @@ function MessageBubble({ role, text, sources, isStreaming, open }) {
 export default function ChatPage() {
   const [menuOpen, setMenuOpen] = useState(false)
   const { token, logout } = useAuth()
+  const initialDocument = useLocation().state?.documentId
   const { sessionId } = useParams()
   const navigate = useNavigate()
 
@@ -116,7 +117,7 @@ export default function ChatPage() {
   const inputRef = useRef(null)
 
   const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    messagesEndRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
   }, [])
 
   useEffect(() => {
@@ -131,7 +132,7 @@ export default function ChatPage() {
   useEffect(() => {
     setFollowUp(false)
     setSource(null)
-    setScope([])
+    setScope(initialDocument ? [initialDocument] : [])
     setMessages([])
     setInput('')
     setStreaming(false)
@@ -139,7 +140,7 @@ export default function ChatPage() {
       stream.current?.abort()
       stream.current = null
     }
-  }, [sessionId])
+  }, [sessionId, initialDocument])
 
   useEffect(() => {
     if (stream.current) return
@@ -219,6 +220,7 @@ export default function ChatPage() {
     setStreamSources(null)
 
     const controller = new AbortController()
+    const timeout = setTimeout(()=>controller.abort('timeout'), 150000)
     try {
       stream.current = controller
       const body = await askQuestionStream(token, sessionId, question, scope, followUp, controller.signal)
@@ -244,12 +246,13 @@ export default function ChatPage() {
 
       setMessages(prev => [...prev, { role: 'assistant', text: fullText, id: answerId, sources: sources || [] }])
     } catch (err) {
-      if (!controller.signal.aborted && err.name !== 'AbortError') {
-        setError(err.message)
+      if (stream.current===controller && (!controller.signal.aborted || controller.signal.reason==='timeout')) {
+        setError(controller.signal.aborted ? 'This request timed out. Check chat history before retrying.' : err.message)
         setInput(question)
         setMessages(list => list.slice(0, -1))
       }
     } finally {
+      clearTimeout(timeout)
       if (stream.current === controller) {
         stream.current = null
         setStreaming(false)
@@ -359,7 +362,7 @@ export default function ChatPage() {
           <>
             <details className="border-b border-gray-200 bg-white px-5 py-3 text-sm">
               <summary className="cursor-pointer text-teal-900 font-medium truncate">
-                {scope.length === 2 ? 'Compare two files' : documents.find(d => d.id === scope[0])?.filename || 'All ready documents'} · Chat options
+                {scope.length === 2 ? 'Compare two files' : documents.find(d => d.id === scope[0])?.filename || (scope.length ? 'Selected file unavailable' : 'All ready documents')} · Chat options
               </summary>
               <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
                 <select aria-label="Search in" disabled={streaming} className="border rounded-md p-2 max-w-full" value={scope[0] || ''}
@@ -408,8 +411,9 @@ export default function ChatPage() {
                       </div>}
                     </div>
                   ))}
+                  <div role="status" className="sr-only">{streaming?'Checking documents…':messages.at(-1)?.role==='assistant'?'Answer ready':''}</div>
                   {streaming && (
-                    <MessageBubble role="assistant" text={streamText} sources={streamSources} isStreaming />
+                    <MessageBubble role="assistant" text={streamText || 'Checking documents…'} sources={streamSources} isStreaming />
                   )}
                   <div ref={messagesEndRef} />
                 </>
@@ -421,7 +425,7 @@ export default function ChatPage() {
               <div className="px-6 pb-2">
                 <div className="flex items-start gap-2 bg-[#fef2f2] border border-[#fecaca] text-[#b91c1c] text-[13px] px-3 py-2 rounded-lg">
                   <AlertCircle size={13} className="mt-0.5 shrink-0" />
-                  <span>{error}</span>
+                  <span role="alert">{error}</span>
                 </div>
               </div>
             )}

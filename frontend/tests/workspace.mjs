@@ -121,6 +121,17 @@ try {
     const restored = await api('/documents/' + document.id)
     assert.equal(restored.status, 200)
     assert.equal((await restored.json()).uploadStatus, 'READY')
+    if (process.env.EKA_RESTORE_TEST === '--restore') {
+      const response=await api('/workspace/operations')
+      assert.equal(response.status,200)
+      const ops=await response.json()
+      assert.equal(ops.storage.ready,1)
+      assert.equal(ops.storage.failed,0)
+      assert.ok(ops.accounts>=1)
+      assert.equal(ops.feedback.negative,0)
+      assert.ok(!JSON.stringify(ops).includes(email))
+      console.log('PASS aggregate operator view on isolated restore')
+    }
     console.log('PASS old token rejected and indexed document restored after replacement')
   }
   let session

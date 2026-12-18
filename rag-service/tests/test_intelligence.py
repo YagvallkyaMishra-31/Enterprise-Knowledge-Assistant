@@ -54,3 +54,11 @@ class IntelligenceTests(TestCase):
         answer, refs = summarize('owner', ['a'], 'brief')
         self.assertIn('Study by Friday.', answer)
         self.assertEqual(refs[0]['pageNumber'], 1)
+
+    def test_late_answer_is_visible_in_verbatim_excerpt(self):
+        from app.services.rag_query_service import evidence_window
+        text = "General background. " * 23 + "Payroll closes on January 27."
+        excerpt = evidence_window(text, "When does payroll close?", "January 27.")
+        self.assertIn("January 27", excerpt)
+        self.assertIn(excerpt.strip("…"), text)
+        self.assertLessEqual(len(excerpt.strip("…")), 150)

@@ -21,6 +21,7 @@ export async function createSession(token, title) {
     headers: authHeaders(token),
     body: JSON.stringify({ title: title || null }),
   })
+  if (res.status===429) throw new Error("Conversation limit reached. Open an existing chat or try later.")
   if (!res.ok) throw new Error(`Failed to create session (${res.status})`)
   return res.json()
 }
@@ -43,7 +44,7 @@ export async function askQuestionStream(token, sessionId, question, documentIds 
     headers: authHeaders(token),
     body: JSON.stringify({ question, documentIds, followUp }), signal,
   })
-  if (res.status === 429) throw new Error("Question limit reached. Check usage in Documents.")
+  if (res.status === 429) throw new Error("Question limit reached. Wait a minute or check daily limits in Documents → View usage.")
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
     throw new Error(err.message || `Ask failed (${res.status})`)

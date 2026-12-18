@@ -17,16 +17,20 @@ public class MailChallenges {
     private final JdbcTemplate db;
     private final JavaMailSender mail;
     private final String from;
+    private final BrevoDelivery delivery;
     private final SecureRandom random = new SecureRandom();
 
+    @org.springframework.beans.factory.annotation.Autowired
     public MailChallenges(JdbcTemplate db, ObjectProvider<JavaMailSender> sender,
-                          @Value("${workspace.mail.from:}") String from) {
+                          @Value("${workspace.mail.from:}") String from,
+                          @Value("${workspace.brevo.key:}") String key) {
+        this.delivery = key.isBlank() ? null : new BrevoDelivery(key);
         this.db = db;
         this.mail = sender.getIfAvailable();
         this.from = from;
     }
 
-    public boolean enabled() { return mail != null && !from.isBlank(); }
+    public boolean enabled() { return (delivery != null || mail != null) && !from.isBlank(); }
 
     private String hash(String value) {
         try {
@@ -57,8 +61,9 @@ public class MailChallenges {
         msg.setSubject("Knowledge Assistant " + (purpose.equals("reset") ? "password reset" : "email verification"));
         msg.setText("Your single-use code expires in ten minutes. Ignore this message if you did not request it.\n\n" + code);
         try {
-            mail.send(msg);
-        } catch (org.springframework.mail.MailException failure) {
+            if (delivery != null) delivery.send(msg);
+            else mail.send(msg);
+        } catch (RuntimeException failure) {
             db.update("DELETE FROM mail_challenges WHERE digest=?", hash(code));
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
         }

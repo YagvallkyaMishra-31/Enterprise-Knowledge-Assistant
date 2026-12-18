@@ -124,7 +124,7 @@ def handle_query_stream(
                 # No fabricated differences. Quote one matched passage per selected file.
                 by_id = {row['documentId']: row for row in chunks}
                 complete = len(set(ids)) == 2 and all(key in by_id for key in ids)
-                sources = format_sources([by_id[key] for key in ids]) if complete else []
+                sources = format_sources([by_id[key] for key in ids], request.question) if complete else []
                 answer = "\n\n".join(f"{s['filename']} — {s['chunkText']}" for s in sources)
                 yield json.dumps({"type": "sources", "sources": sources}) + "\n"
                 yield json.dumps({"type": "token", "text": answer or FALLBACK}) + "\n"
@@ -134,7 +134,7 @@ def handle_query_stream(
             for index, token_line in enumerate(generate_answer_stream(question, chunks)):
                 event = json.loads(token_line)
                 if event["type"] == "error" and request.workspace and index == 0 and chunks:
-                    sources = format_sources(chunks)
+                    sources = format_sources(chunks, request.question)
                     yield json.dumps({"type": "sources", "sources": sources}) + "\n"
                     yield json.dumps({"type": "token", "text": "AI unavailable. Closest passage only\n" + sources[0]["chunkText"]}) + "\n"
                     break
@@ -142,7 +142,7 @@ def handle_query_stream(
                     yield token_line
                     return
                 if index == 0:
-                    sources = [] if event["text"] == FALLBACK else format_sources(chunks)
+                    sources = [] if event["text"] == FALLBACK else format_sources(chunks, request.question if request.workspace else "", event["text"])
                     yield json.dumps({"type": "sources", "sources": sources}) + "\n"
                 yield token_line
 

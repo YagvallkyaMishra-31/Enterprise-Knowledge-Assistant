@@ -21,10 +21,12 @@ export default function Usage({ token }) {
       {Object.entries({ ask: ['Questions',12], file: ['File actions',6], chat: ['New conversations',12] }).map(([key,[label,max]]) =>
         <div key={key}>{label} · {data.today.find(x => x.action === key)?.requests || 0} / {max}
           <progress aria-label={label} className="block w-full h-2 accent-teal-700 mt-1" max={max} value={data.today.find(x=>x.action===key)?.requests || 0}/></div>)}
-      <p className="text-xs">Shared service limits may apply sooner.</p>
+      <p className="text-xs">Shared pool remaining today · {data.remaining?.questions ?? '—'} questions · {data.remaining?.uploads ?? '—'} file actions. Up to four questions per minute across accounts.</p>
     </>}
     {ops && <section className="border-t pt-3">
       <h3 className="font-semibold">Operations · since restart</h3>
+      <p>{ops.accounts} accounts · {ops.storage.ready} ready files · {ops.storage.failed} failed files</p>
+      <p>{ops.feedback.positive} helpful · {ops.feedback.negative} unhelpful ratings</p>
       <p>{ops.requests.total} requests · {ops.requests.errors} server errors · {ops.requests.throttled} throttled</p>
       <p>Last 512 requests · p50 {ops.requests.p50ms} ms · p95 {ops.requests.p95ms} ms</p>
       <p>{ops.storage.files} stored files · {(ops.storage.bytes / 1048576).toFixed(2)} MiB</p>

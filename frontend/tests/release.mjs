@@ -79,14 +79,16 @@ try {
   await call(token, path, 'DELETE', null, 204)
   assert.equal((await call(token, '/workspace/usage')).questions, 0)
   console.log('PASS rating, usage, conversation deletion and cascading answers')
+  assert.ok(usage.remaining.questions >= 0 && usage.remaining.questions <= 36)
+  assert.ok(usage.remaining.uploads >= 0 && usage.remaining.uploads <= 18)
   const times = []
-  for (let i = 0; i < 4; i++) await Promise.all(Array.from({ length: 4 }, async () => {
+  for (let i = 0; i < 16; i++) await Promise.all(Array.from({ length: 8 }, async () => {
     const start = performance.now()
     await call(token, '/documents')
     times.push(Math.round(performance.now() - start))
   }))
   times.sort((a,b) => a-b)
-  console.log('PASS 16 authenticated reads, concurrency 4, p50', times[7], 'ms, p95', times[15], 'ms')
+  console.log('PASS 128 authenticated reads, concurrency 8, p50', times[63], 'ms, p95', times[121], 'ms')
 } finally {
   for (const t of [token, other]) await call(t, '/account', 'DELETE', null, 204)
 }

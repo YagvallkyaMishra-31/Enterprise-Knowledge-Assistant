@@ -97,6 +97,12 @@ public class WorkspaceController {
             SELECT count(*) AS questions, count(*) FILTER (WHERE helpful) AS helpful
             FROM qa_pairs q JOIN chat_sessions s ON s.id=q.chat_session_id WHERE s.user_id=?
             """, user.getId());
+        data.put("remaining", db.queryForMap("""
+            SELECT greatest(0,40-coalesce(max(requests) FILTER (WHERE bucket='daily-question'),0)) AS questions,
+                   greatest(0,20-coalesce(max(requests) FILTER (WHERE bucket='upload'),0)) AS uploads
+            FROM workspace_usage WHERE period=date_trunc('day',now(),'UTC')
+              AND bucket IN ('daily-question','upload')
+            """));
         data.put("operator", user.getId().toString().equals(operator));
         data.put("today", db.queryForList("""
             SELECT split_part(bucket, ':', 1) AS action, requests FROM workspace_usage
@@ -108,12 +114,20 @@ public class WorkspaceController {
     @GetMapping("/operations")
     public Map<String, Object> operations(@AuthenticationPrincipal CustomUserDetails user) {
         if (!user.getId().toString().equals(operator)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        return Map.of("requests", metrics.summary(), "daily", db.queryForList("""
+        return Map.of("accounts", db.queryForObject(
+                "SELECT count(*) FROM users WHERE email <> 'sample@example.invalid'", Long.class),
+                "feedback", db.queryForMap("""
+                    SELECT count(*) FILTER (WHERE helpful) AS positive,
+                           count(*) FILTER (WHERE helpful=false) AS negative FROM qa_pairs
+                    """), "requests", metrics.summary(), "daily", db.queryForList("""
             SELECT bucket, requests FROM workspace_usage
             WHERE bucket IN ('signup','daily-question','upload','session')
               AND period=date_trunc('day',now(),'UTC')
             """), "storage", db.queryForMap("""
-            SELECT count(*) AS files, coalesce(sum(octet_length(content)),0) AS bytes FROM document_originals
+            SELECT count(*) AS files, coalesce(sum(octet_length(content)),0) AS bytes,
+                count(*) FILTER (WHERE upload_status='FAILED') AS failed,
+                count(*) FILTER (WHERE upload_status='READY') AS ready
+            FROM document_originals o JOIN documents d ON o.document_id=d.id
             """));
     }
 }

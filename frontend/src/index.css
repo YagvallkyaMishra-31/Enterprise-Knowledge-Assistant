@@ -15,8 +15,8 @@
  */
 
 @theme {
-  --font-heading: 'Space Grotesk', system-ui, sans-serif;
-  --font-body: 'Inter', system-ui, sans-serif;
+  --font-heading: 'Space Grotesk Variable', system-ui, sans-serif;
+  --font-body: 'Inter Variable', system-ui, sans-serif;
 
   --color-teal-50: #f0fdfa;
   --color-teal-100: #ccfbf1;

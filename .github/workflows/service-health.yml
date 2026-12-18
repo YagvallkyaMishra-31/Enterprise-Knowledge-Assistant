@@ -1,20 +1,33 @@
 name: Hosted readiness
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: ['Build & Push Images']
+    types: [completed]
+    branches: [main]
   schedule:
     - cron: '17 6 * * *'
 permissions: {}
 concurrency: hosted-readiness
 jobs:
   readiness:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == github.sha)
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 12
     steps:
       - name: Check the public service without uploading data or using a chat credit
         shell: bash
         run: |
           set -eu -o pipefail
           site=https://enterprise-knowledge-assistant-ylhe.onrender.com
+          for attempt in {1..15}; do
+            if [ "$(curl -fsS --max-time 100 "$site/release.txt")" = "$GITHUB_SHA" ]; then
+              echo "Serving revision $GITHUB_SHA"
+              break
+            fi
+            if [ "$attempt" = 15 ]; then echo "::error::Expected release not served"; exit 1; fi
+            sleep 15
+          done
           for attempt in 1 2 3; do
             if curl -fsS --max-time 90 "$site/api/health" | jq -e '.status=="UP"' >/dev/null &&
                curl -fsS --max-time 10 "$site/api/demo" | jq -e '.ready==true and .workspace==true' >/dev/null &&

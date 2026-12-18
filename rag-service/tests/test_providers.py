@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from app.core.config import settings, CLOUDFLARE_MODEL
-from app.core.embeddings import EmbeddingError, get_embedding
+from app.core.embeddings import EmbeddingError, get_embedding, embed_passages
 from app.core.generation import generate_answer, FALLBACK
 from app.core.providers import GenerationError
 
@@ -64,3 +64,16 @@ class ProviderTests(unittest.TestCase):
     def test_no_evidence_no_cloud_generation(self, stream):
         self.assertEqual(generate_answer("Leave?", []), FALLBACK)
         stream.assert_not_called()
+
+    @patch("app.core.embeddings.httpx.Client")
+    def test_batches_are_ordered_and_complete(self, client):
+        post = client.return_value.__enter__.return_value.post
+        response = post.return_value
+        response.json.side_effect = [
+            {"success": True, "result": {"data": [[i] * 768 for i in batch]}}
+            for batch in (range(1,7), [7], [1])]
+        vectors = list(embed_passages(list("abcdefg")))
+        self.assertEqual([v[0] for v in vectors], list(range(1,8)))
+        self.assertEqual(post.call_count, 2)
+        with self.assertRaisesRegex(EmbeddingError, "Incomplete"):
+            list(embed_passages(["a", "b"]))

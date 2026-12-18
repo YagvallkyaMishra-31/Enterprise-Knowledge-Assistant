@@ -16,7 +16,7 @@ export async function paint(page, canvas, excerpt = '') {
   if (!excerpt) return
   const clean = str => str.toLowerCase().replace(/\s/g,'')
   const items = (await page.getTextContent()).items.filter(i => i.str?.trim())
-  const needle = clean(excerpt.replace(/…$/, ''))
+  const needle = clean(excerpt.replace(/^…|…$/g, ''))
   const start = items.map(i => clean(i.str)).join('').indexOf(needle)
   if (start < 0 || !needle) return
   let offset = 0

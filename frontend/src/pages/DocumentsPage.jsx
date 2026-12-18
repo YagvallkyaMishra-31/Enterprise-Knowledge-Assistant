@@ -1,4 +1,5 @@
 import Commands from '../components/Commands'
+import { createSession } from '../api/chat'
 import Usage from '../components/Usage'
 import { workspace } from '../api/workspace'
 import { useState, useEffect, useRef, useCallback } from 'react'
@@ -58,6 +59,22 @@ export default function DocumentsPage() {
   const refresh = useCallback(() => setRevision(n => n + 1), [])
   const ready = docs.filter(d => d.uploadStatus === 'READY').length
   const hosted = import.meta.env.VITE_DEMO === 'true'
+  const [filter,setFilter] = useState('')
+  const [opening,setOpening] = useState(null)
+  const matches = docs.filter(doc => (!collection || doc.collection===collection)
+    && doc.filename.toLowerCase().includes(filter.trim().toLowerCase()))
+
+  async function openFile(doc) {
+    if (opening) return
+    setOpening(doc.id)
+    setError(null)
+    try {
+      const session = await createSession(token)
+      navigate('/chat/'+session.id, {state:{documentId:doc.id}})
+    } catch (err) { setError(err.message) }
+    finally { setOpening(null) }
+  }
+
   const full = hosted && docs.length >= 5
 
   useEffect(() => {
@@ -133,6 +150,8 @@ export default function DocumentsPage() {
         setProgress('Uploading recognized text…')
       }
       await uploadDocument(token, file)
+      setCollection('')
+      setFilter('')
       refresh()
     } catch (err) {
       setError(err.message)
@@ -258,16 +277,18 @@ export default function DocumentsPage() {
           <div className={`mb-4 flex items-center flex-wrap gap-3 rounded-xl border border-dashed p-4 text-sm ${drag?'bg-teal-50 border-teal-700':'bg-white border-gray-300'}`}
             onDragOver={e=>{e.preventDefault(); setDrag(true)}} onDragLeave={()=>setDrag(false)}
             onDrop={e=>{e.preventDefault(); setDrag(false); if(e.dataTransfer.files.length!==1) setError('Drop one file at a time.'); else handleUpload(e.dataTransfer.files[0])}}>
-            <div className="flex-1 min-w-44"><strong className="text-teal-900">{progress || 'Drop one file here'}</strong>
+            <div className="flex-1 min-w-44"><strong role="status" className="text-teal-900">{progress || 'Drop one file here'}</strong>
               <p className="mt-1 text-xs text-gray-600">Scan English PDFs on this device. Only recognized text is uploaded. Check for OCR errors.</p></div>
             <button className="font-semibold text-teal-800" disabled={!!loadError || uploading || full || loading} onClick={()=>scanRef.current.click()}>Scan PDF · 5 pages</button>
             <input hidden type="file" ref={scanRef} accept=".pdf" onChange={e=>handleUpload(e.target.files?.[0],true)}/>
           </div>
           {hosted && <details className="rounded-xl border border-[#d3e4d9] bg-[#edf5ee] text-teal-900 px-4 py-3 text-sm mb-5">
             <summary className="cursor-pointer font-medium">Sample files only · Limits and privacy</summary>
-            <p className="mt-2 leading-relaxed">Up to 1 MiB per file. Files expire after seven days or earlier if scheduled. Cleanup runs hourly while the service is awake. Cloudflare and Groq may process documents and questions. Limit of five files and 20 pages per PDF. Up to 24 passages per file. Office imports use text and saved cell values only. Deleting a file also removes answers citing it.</p>
+            <p className="mt-2 leading-relaxed">Up to 1 MiB per file. Files expire after seven days or earlier if scheduled. Cleanup runs hourly while the service is awake. Cloudflare and Groq may process documents and questions. Limit of five files and 20 pages per PDF. Up to 24,000 extracted characters and 24 passages per file. Office imports use text and saved cell values only. Deleting a file also removes answers citing it.</p>
           </details>}
-          <div className="flex justify-between items-center mb-4 text-sm">
+          <div className="flex flex-wrap gap-3 justify-between items-center mb-4 text-sm">
+            {docs.length>0 && <input type="search" aria-label="Search files" placeholder="Search files…" value={filter}
+              onChange={e=>setFilter(e.target.value)} className="flex-1 min-w-40 px-3 py-2 border border-gray-200 bg-white rounded-lg"/>}
             <select className="p-2 border border-gray-200 bg-white rounded-lg max-w-[65%]" value={collection}
               aria-label="Filter collection" onChange={e => setCollection(e.target.value)}>
               <option value="">All collections</option>
@@ -315,6 +336,7 @@ export default function DocumentsPage() {
                 </button>
               </div>
             ) : (
+              matches.length===0 ? <div className="p-6 text-sm text-center" role="status">No files match. <button className="underline text-teal-800" onClick={()=>{setFilter('');setCollection('')}}>Clear filters</button></div> :
               <table className="block md:table w-full text-[13px]">
                 <thead className="hidden md:table-header-group">
                   <tr className="text-left text-[11px] font-medium text-[#63716d] uppercase tracking-wider border-b border-[#f0f0f0]">
@@ -326,7 +348,7 @@ export default function DocumentsPage() {
                   </tr>
                 </thead>
                 <tbody className="block md:table-row-group">
-                  {docs.filter(d => !collection || d.collection === collection).map((doc, i) => (
+                  {matches.map((doc, i) => (
                     <tr key={doc.id} className={`grid grid-cols-[1fr_auto] md:table-row items-center border-b border-[#f5f5f5] last:border-0 hover:bg-[#fafafa] transition-colors ${i % 2 === 0 ? '' : 'bg-[#fcfcfc]'}`}>
                       <td className="col-span-2 px-5 py-3 flex items-center gap-2.5">
                         <div className="w-7 h-7 rounded-md bg-[#f5f7f4] flex items-center justify-center shrink-0">
@@ -340,6 +362,8 @@ export default function DocumentsPage() {
                       <td className="px-5 py-1 md:py-3 text-[#63716d]">{formatSize(doc.fileSizeBytes)}</td>
                       <td className="px-5 py-1 md:py-3" aria-live="polite">
                         <StatusBadge status={doc.uploadStatus} />
+                        {doc.uploadStatus==='READY' && <button className="ml-2 text-xs text-teal-800 font-semibold hover:underline disabled:opacity-50" disabled={!!opening}
+                          aria-label={'Chat with '+doc.filename} onClick={()=>openFile(doc)}>{opening===doc.id?'Opening…':'Chat →'}</button>}
                         {doc.pageCount && <span className="ml-2 text-xs">{doc.pageCount} pages</span>}
                         {doc.failureReason && <p className="mt-1 text-xs text-red-700 max-w-[150px] md:max-w-none">{doc.failureReason}</p>}
                         {doc.retryable && (
