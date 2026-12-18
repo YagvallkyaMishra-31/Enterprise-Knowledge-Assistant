@@ -1,14 +1,20 @@
+import EmailCode from '../components/EmailCode'
+import { useMailEnabled } from '../components/useMailEnabled'
 import WorkspaceIntro from '../components/WorkspaceIntro'
 import PasswordField from '../components/PasswordField'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { loginUser } from '../api/auth'
+import { loginUser, mailAction } from '../api/auth'
 import { ArrowRight, AlertCircle, Loader2, BookOpen } from 'lucide-react'
 
 const hosted = import.meta.env.VITE_DEMO === 'true'
 
 export default function LoginPage() {
+  const [reset, setReset] = useState(false)
+  const [changed, setChanged] = useState(false)
+  const mail = useMailEnabled()
+  const [code, setCode] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState(null)
@@ -22,6 +28,14 @@ export default function LoginPage() {
     setError(null)
     setLoading(true)
     try {
+      if (reset) {
+        await mailAction('reset', { email, password, code })
+        setReset(false)
+        setChanged(true)
+        setPassword('')
+        setCode('')
+        return
+      }
       const data = await loginUser(email, password)
       login(data, { email })
       navigate('/documents')
@@ -50,7 +64,7 @@ export default function LoginPage() {
           </div>
 
           <h1 className="text-[26px] font-semibold text-[#1a1a1a] tracking-tight leading-tight mb-2">
-            Sign in to your account
+            {reset ? 'Reset your password' : 'Sign in to your account'}
           </h1>
           <p className="text-[14px] text-[#737373] leading-relaxed mb-5">
             Access your documents and start asking questions.
@@ -85,16 +99,22 @@ export default function LoginPage() {
                 Password
               </label>
               <PasswordField
-                autoComplete="current-password"
+                autoComplete={reset ? 'new-password' : 'current-password'}
                 maxLength={72}
                 id="login-password"
                 required
                 minLength={8}
                 value={password}
                 onChange={e => setPassword(e.target.value)}
-                placeholder="Enter your password"
+                placeholder={reset ? 'New password' : 'Enter your password'}
               />
             </div>
+            {reset && <EmailCode email={email} purpose="reset" code={code} setCode={setCode} />}
+            {changed && <p role="status">Password changed. Sign in again.</p>}
+            {mail && <button className="text-sm text-teal-800 underline" type="button"
+              onClick={() => { setReset(!reset); setPassword(''); setCode(''); setChanged(false); setError(null) }}>
+              {reset ? 'Back to sign in' : 'Forgot your password?'}
+            </button>}
             <button
               type="submit"
               disabled={loading}
@@ -104,7 +124,7 @@ export default function LoginPage() {
                 <Loader2 size={16} className="animate-spin" />
               ) : (
                 <>
-                  Sign in
+                  {reset ? 'Save new password' : 'Sign in'}
                   <ArrowRight size={15} className="opacity-70" />
                 </>
               )}

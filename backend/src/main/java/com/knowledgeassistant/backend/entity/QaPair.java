@@ -32,6 +32,9 @@ public class QaPair {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String answer;
 
+    @Column(insertable=false, updatable=false)
+    private Boolean helpful;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "context_chunks", columnDefinition = "jsonb")
     private String contextChunks;

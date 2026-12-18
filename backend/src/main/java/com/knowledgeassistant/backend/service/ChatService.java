@@ -47,5 +47,5 @@ public interface ChatService {
      * @param question  The user's question.
      * @return An SseEmitter that streams the answer and sources.
      */
-    SseEmitter askQuestionStream(UUID sessionId, UUID userId, String question);
+    SseEmitter askQuestionStream(UUID sessionId, UUID userId, String question, List<UUID> documentIds, boolean followUp);
 }

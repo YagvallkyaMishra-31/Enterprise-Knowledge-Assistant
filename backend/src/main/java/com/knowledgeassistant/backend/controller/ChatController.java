@@ -31,6 +31,6 @@ public class ChatController {
             @PathVariable UUID id,
             @Valid @RequestBody AskRequest request,
             @AuthenticationPrincipal CustomUserDetails principal) {
-        return chatService.askQuestionStream(id, principal.getId(), request.question());
+        return chatService.askQuestionStream(id, principal.getId(), request.question(), request.documentIds(), request.followUp());
     }
 }

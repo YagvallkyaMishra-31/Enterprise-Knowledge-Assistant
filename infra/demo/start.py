@@ -35,9 +35,12 @@ backend = dict(common, DEMO_ENABLED="true", SERVER_ADDRESS="127.0.0.1",
                RATE_LIMIT_REQUESTS_PER_MINUTE="4", SERVER_SERVLET_SESSION_TIMEOUT="15m",
                DEMO_EMBEDDING_MODEL="nomic-embed-text")
 if os.getenv("WORKSPACE_ENABLED", "").lower() == "true":
-    backend.update(APP_UPLOAD_DATABASE="true",
+    backend.update(APP_UPLOAD_DATABASE="true", WORKSPACE_ADMIN_ID=os.getenv("WORKSPACE_ADMIN_ID", ""),
                    SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE="1MB",
                    SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE="1100KB")
+if "WORKSPACE_MAIL_FROM" in os.environ:
+    for name in ("WORKSPACE_MAIL_FROM", "SPRING_MAIL_HOST", "SPRING_MAIL_PORT", "SPRING_MAIL_USERNAME", "SPRING_MAIL_PASSWORD"):
+        backend[name] = os.environ[name]
 if mode == "cloud":
     rag.update(PGSSLMODE="verify-full", PGSSLROOTCERT="/etc/ssl/certs/ca-certificates.crt")
     backend.update(DEMO_EMBEDDING_MODEL="@cf/baai/bge-base-en-v1.5",

@@ -27,7 +27,7 @@ public class ChatSessionController {
     /** Creates a new chat session for the authenticated user. */
     @PostMapping
     public ResponseEntity<ChatSessionResponse> createSession(
-            @RequestBody(required = false) CreateSessionRequest request,
+            @jakarta.validation.Valid @RequestBody(required = false) CreateSessionRequest request,
             @AuthenticationPrincipal CustomUserDetails principal) {
         ChatSessionResponse response = chatService.createSession(request, principal.getId());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);

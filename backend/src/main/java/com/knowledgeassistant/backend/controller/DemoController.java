@@ -80,7 +80,7 @@ public class DemoController {
         rag.triggerProcessing(doc, OWNER, file, attempt);
     }
 
-    private boolean ready() {
+    boolean ready() {
         for (int i = 0; i < POLICIES.size(); i++) {
             if (!indexed(i)) return false;
         }

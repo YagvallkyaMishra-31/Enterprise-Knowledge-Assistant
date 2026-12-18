@@ -1,3 +1,5 @@
+import { listDocuments } from '../api/documents'
+import { exportChat, workspace } from '../api/workspace'
 import Bookplate from '../components/Bookplate'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
@@ -30,7 +32,7 @@ function CitationBlock({ sources }) {
     <div className="mt-3 border border-[#d1e7dd] bg-[#f0faf6] rounded-lg p-3">
       <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#0f766e] uppercase tracking-wider mb-2">
         <BookOpen size={12} />
-        Sources
+        Retrieved passages
       </div>
       <ul className="space-y-1.5">
         {items.map((src, i) => (
@@ -89,6 +91,11 @@ export default function ChatPage() {
   const { sessionId } = useParams()
   const navigate = useNavigate()
 
+  const [documents, setDocuments] = useState([])
+  const [scope, setScope] = useState([])
+  const [followUp, setFollowUp] = useState(false)
+  const [search, setSearch] = useState('')
+  const stream = useRef(null)
   const [sessions, setSessions] = useState([])
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
@@ -108,6 +115,8 @@ export default function ChatPage() {
   }, [])
 
   useEffect(() => {
+    listDocuments(token).then(rows => setDocuments(rows.filter(d => d.uploadStatus === 'READY')))
+      .catch(() => setError('Could not load the document picker.'))
     listSessions(token)
       .then(setSessions)
       .catch(err => setError(err.message))
@@ -115,6 +124,20 @@ export default function ChatPage() {
   }, [token])
 
   useEffect(() => {
+    setFollowUp(false)
+    setScope([])
+    setMessages([])
+    setInput('')
+    setStreaming(false)
+    return () => {
+      stream.current?.abort()
+      stream.current = null
+    }
+  }, [sessionId])
+
+  useEffect(() => {
+    if (stream.current) return
+    let stale = false
     if (!sessionId) {
       setMessages([])
       return
@@ -123,21 +146,45 @@ export default function ChatPage() {
     setError(null)
     getSessionMessages(token, sessionId)
       .then(data => {
+        if (stale) return
         const mapped = []
         for (const qa of data) {
           mapped.push({ role: 'user', text: qa.question })
-          mapped.push({ role: 'assistant', text: qa.answer, sources: qa.sources })
+          mapped.push({ role: 'assistant', text: qa.answer, sources: qa.sources, id: qa.id, helpful: qa.helpful })
         }
         setMessages(mapped)
       })
-      .catch(err => setError(err.message))
+      .catch(err => { if (!stale) setError(err.message) })
       .finally(() => {
+        if (stale) return
         setLoadingMessages(false)
         setTimeout(scrollToBottom, 100)
       })
+    return () => { stale = true }
   }, [sessionId, token, scrollToBottom])
 
   useEffect(() => { scrollToBottom() }, [messages, streamText, scrollToBottom])
+
+  async function editChat(remove) {
+    const current = sessions.find(s => s.id === sessionId)
+    if (!current || streaming) return
+    const title = remove ? '' : window.prompt('Conversation title', current.title)?.trim()
+    if (remove && !window.confirm('Delete this conversation and its answers permanently?')) return
+    if (!remove && !title) return
+    if (title?.length > 120) return setError('Use at most 120 characters.')
+    try {
+      await workspace(token, '/sessions/' + sessionId, remove ? 'DELETE' : 'PUT', remove ? undefined : { title })
+      setSessions(list => remove ? list.filter(s => s.id !== sessionId) : list.map(s => s.id === sessionId ? { ...s, title } : s))
+      if (remove) navigate('/chat', { replace: true })
+    } catch (err) { setError(err.message) }
+  }
+
+  async function rate(id, helpful) {
+    try {
+      await workspace(token, '/answers/' + id, 'PUT', { helpful })
+      setMessages(list => list.map(m => m.id === id ? { ...m, helpful } : m))
+    } catch (err) { setError(err.message) }
+  }
 
   async function handleNewSession() {
     setError(null)
@@ -165,12 +212,16 @@ export default function ChatPage() {
     setStreamText('')
     setStreamSources(null)
 
+    const controller = new AbortController()
     try {
-      const body = await askQuestionStream(token, sessionId, question)
+      stream.current = controller
+      const body = await askQuestionStream(token, sessionId, question, scope, followUp, controller.signal)
+      let answerId
       let fullText = ''
       let sources = null
 
       for await (const { event, data } of parseSSEStream(body)) {
+        if (controller.signal.aborted) return
         if (event === 'token') {
           fullText += data.text || ''
           setStreamText(fullText)
@@ -178,20 +229,28 @@ export default function ChatPage() {
           sources = data.sources || []
           setStreamSources(sources)
         } else if (event === 'done') {
+          answerId = data.answerId
           break
         } else if (event === 'error') {
           throw new Error(data.message || 'An error occurred during generation.')
         }
       }
 
-      setMessages(prev => [...prev, { role: 'assistant', text: fullText, sources: sources || [] }])
+      setMessages(prev => [...prev, { role: 'assistant', text: fullText, id: answerId, sources: sources || [] }])
     } catch (err) {
-      setError(err.message)
+      if (!controller.signal.aborted && err.name !== 'AbortError') {
+        setError(err.message)
+        setInput(question)
+        setMessages(list => list.slice(0, -1))
+      }
     } finally {
-      setStreaming(false)
-      setStreamText('')
-      setStreamSources(null)
-      inputRef.current?.focus()
+      if (stream.current === controller) {
+        stream.current = null
+        setStreaming(false)
+        setStreamText('')
+        setStreamSources(null)
+        inputRef.current?.focus()
+      }
     }
   }
 
@@ -222,7 +281,7 @@ export default function ChatPage() {
         {sessionId && <div className="px-3 pt-3">
           <button
             onClick={() => { setMenuOpen(false); handleNewSession() }}
-            disabled={creatingSess}
+            disabled={creatingSess || streaming}
             className="w-full flex items-center justify-center gap-1.5 btn-primary text-[13px] h-[36px]"
           >
             {creatingSess ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
@@ -230,16 +289,17 @@ export default function ChatPage() {
           </button>
         </div>}
 
-        {/* Session list */}
+        <input type="search" aria-label="Search conversation titles" placeholder="Search titles" value={search}
+          onChange={e => setSearch(e.target.value)} className="mx-3 mt-3 border border-gray-200 rounded-lg px-3 py-2 text-sm min-w-0" />
         <nav className="flex-1 overflow-auto custom-scrollbar px-2 py-2 space-y-0.5">
           {loadingSessions ? (
             <div className="space-y-2 px-1 pt-2">{[1, 2, 3].map(i => <div key={i} className="skeleton h-8 w-full" />)}</div>
           ) : sessions.length === 0 ? (
             <p className="text-[12px] text-[#63716d] px-2 pt-4 text-center">No conversations yet</p>
           ) : (
-            sessions.map(s => (
+            sessions.filter(s => s.title?.toLowerCase().includes(search.toLowerCase())).map(s => (
               <button
-                key={s.id}
+                key={s.id} disabled={streaming}
                 onClick={() => { setMenuOpen(false); navigate(`/chat/${s.id}`) }}
                 className={`w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-lg text-[13px] transition-colors ${
                   s.id === sessionId
@@ -284,13 +344,34 @@ export default function ChatPage() {
                 Start a conversation to find answers and check the passages they come from.
               </p>
               {error && <p role="alert" className="mb-4 text-sm text-red-700">{error}</p>}
-              <button disabled={creatingSess} className="btn-primary" onClick={handleNewSession}>
+              <button disabled={creatingSess || streaming} className="btn-primary" onClick={handleNewSession}>
                 <Plus size={16} /> New conversation
               </button>
             </div>
           </div>
         ) : (
           <>
+            <details className="border-b border-gray-200 bg-white px-5 py-3 text-sm">
+              <summary className="cursor-pointer text-teal-900 font-medium truncate">
+                {scope.length === 2 ? 'Compare two files' : documents.find(d => d.id === scope[0])?.filename || 'All ready documents'} · Chat options
+              </summary>
+              <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
+                <select aria-label="Search in" disabled={streaming} className="border rounded-md p-2 max-w-full" value={scope[0] || ''}
+                  onChange={e => setScope(e.target.value ? [e.target.value] : [])}>
+                  <option value="">All ready documents</option>
+                  {documents.map(d => <option key={d.id} value={d.id}>{d.filename}</option>)}
+                </select>
+                {scope.length > 0 && documents.length > 1 && <select aria-label="Compare with" disabled={streaming}
+                  className="border rounded-md p-2 max-w-full" value={scope[1] || ''}
+                  onChange={e => setScope([scope[0], e.target.value].filter(Boolean))}>
+                  <option value="">Compare with…</option>
+                  {documents.filter(d => d.id !== scope[0]).map(d => <option key={d.id} value={d.id}>{d.filename}</option>)}
+                </select>}
+                <button onClick={() => editChat(false)} disabled={streaming}>Rename</button>
+                <button onClick={() => exportChat(messages)} disabled={streaming || !messages.length}>Export text</button>
+                <button onClick={() => editChat(true)} disabled={streaming} className="text-red-700">Delete chat</button>
+              </div>
+            </details>
             {/* Messages */}
             <div className="flex-1 overflow-auto custom-scrollbar px-4 sm:px-6 py-6">
               {loadingMessages ? (
@@ -308,7 +389,14 @@ export default function ChatPage() {
               ) : (
                 <>
                   {messages.map((msg, i) => (
-                    <MessageBubble key={i} role={msg.role} text={msg.text} sources={msg.sources} />
+                    <div key={msg.id || i}>
+                      <MessageBubble role={msg.role} text={msg.text} sources={msg.sources} />
+                      {msg.id && <div className="flex gap-3 text-xs text-gray-600 mb-4">
+                        {[true,false].map(value => <button key={String(value)} aria-pressed={msg.helpful === value}
+                          className="aria-pressed:text-teal-800 aria-pressed:font-bold hover:underline"
+                          onClick={() => rate(msg.id, value)}>{value ? 'Helpful' : 'Not helpful'}</button>)}
+                      </div>}
+                    </div>
                   ))}
                   {streaming && (
                     <MessageBubble role="assistant" text={streamText} sources={streamSources} isStreaming />
@@ -328,11 +416,13 @@ export default function ChatPage() {
               </div>
             )}
 
-            {/* Input */}
+            {messages.length >= 2 && <label className="px-5 text-xs text-gray-600">
+              <input type="checkbox" checked={followUp} disabled={streaming} onChange={e => setFollowUp(e.target.checked)} /> Use previous question for context
+            </label>}
             <form onSubmit={handleSend} className="px-3 sm:px-6 pb-5 pt-2">
               <div className="flex items-center gap-2 bg-white border border-[#d9d9d9] rounded-xl px-4 py-2.5 focus-within:border-[#0f766e] focus-within:shadow-[0_0_0_3px_rgba(15,118,110,0.08)] transition-all">
                 <input
-                  ref={inputRef} aria-label="Your question"
+                  ref={inputRef} maxLength={1500} aria-label="Your question"
                   type="text"
                   value={input}
                   onChange={e => setInput(e.target.value)}
@@ -342,7 +432,7 @@ export default function ChatPage() {
                 />
                 <button
                   type="submit" aria-label="Send question"
-                  disabled={!input.trim() || streaming}
+                  disabled={!input.trim() || streaming || loadingMessages}
                   className="w-10 h-10 flex items-center justify-center bg-[#0f766e] hover:bg-[#115e59] disabled:opacity-25 disabled:hover:bg-[#0f766e] text-white rounded-lg transition-colors shrink-0"
                 >
                   {streaming ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}

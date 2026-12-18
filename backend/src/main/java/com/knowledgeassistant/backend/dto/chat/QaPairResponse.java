@@ -14,5 +14,5 @@ import java.util.UUID;
  * @param sources   The sources used for the answer, represented as a JSON node.
  * @param createdAt The time the QA pair was created.
  */
-public record QaPairResponse(UUID id, String question, String answer, JsonNode sources, Instant createdAt) {
+public record QaPairResponse(UUID id, String question, String answer, JsonNode sources, Instant createdAt, Boolean helpful) {
 }

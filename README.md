@@ -13,6 +13,12 @@ The demo uses Render, Neon, Groq and Cloudflare Workers AI. The open handbook us
 
 See the [hosted browser tests](https://github.com/YagvallkyaMishra-31/Enterprise-Knowledge-Assistant/actions/workflows/hosted-demo.yml), [delivery plan](docs/DELIVERY.md) and [setup guide](docs/CLOUD_SETUP.md).
 
+## 1.0 release candidate
+
+[Walkthrough, API and operating guide](docs/RELEASE.md) · [Local benchmark](rag-service/eval/results/candidate.json) · [Recovery drill](docs/RELEASE_CHECKS.md)
+
+In Documents, choose **Upload sample policy**, then **Ask a question** and **New conversation**. Try “How many days of paid leave do employees receive each year?” Use **Chat options** to narrow the search, compare two ready documents, rename a conversation or export it with citations. Use fictional samples only.
+
 ## Architecture
 
 The system follows a polyglot microservice architecture designed for isolation and scalability:
