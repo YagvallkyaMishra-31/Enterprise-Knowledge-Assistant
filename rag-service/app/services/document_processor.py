@@ -71,7 +71,8 @@ def process_document(document_id: str, user_id: str, file_path: str, attempt_id:
             if isinstance(exc, ExtractionError):
                 reason = str(exc)
             elif isinstance(exc, EmbeddingError):
-                reason = "Embedding service unavailable. Retry when Ollama is running."
+                reason = ("Indexing limit reached. Retry processing later." if "quota" in str(exc)
+                          else "Indexing unavailable. Wait a minute, then choose Retry processing.")
             with conn, conn.cursor() as cur:
                 cur.execute("""
                     UPDATE documents SET upload_status='FAILED', failure_reason=%s, updated_at=now()

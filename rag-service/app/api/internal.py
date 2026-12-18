@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.services.document_processor import process_document
 from app.services.rag_query_service import execute_rag_query, format_sources
 from app.core.retrieval import retrieve_chunks
+from app.core.summary import summarize, wants_summary
 from app.core.generation import FALLBACK, generate_answer_stream
 
 logger = logging.getLogger(__name__)
@@ -105,6 +106,12 @@ def handle_query_stream(
         try:
             ids = [str(value) for value in request.documentIds]
             question = request.question
+            if request.workspace and wants_summary(question):
+                answer, sources = summarize(request.userId, ids)
+                yield json.dumps({"type": "sources", "sources": sources}) + "\n"
+                yield json.dumps({"type": "token", "text": answer}) + "\n"
+                yield '{"type":"done"}\n'
+                return
             if request.previous:
                 question = f"Previous question: {request.previous[:300]}\nCurrent question: {question}"
             chunks = retrieve_chunks(

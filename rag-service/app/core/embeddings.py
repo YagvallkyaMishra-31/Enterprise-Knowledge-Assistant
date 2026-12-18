@@ -1,5 +1,6 @@
 """Embedding clients for separate 768-dimensional vector spaces."""
 import math
+import time
 
 import httpx
 
@@ -24,7 +25,16 @@ def get_embedding(text: str) -> list[float]:
 
     try:
         with httpx.Client(timeout=25 if cloud else 300) as client:
-            response = client.post(url, json=body, headers=headers)
+            for attempt in range(2 if cloud else 1):
+                try:
+                    response = client.post(url, json=body, headers=headers)
+                except httpx.TransportError:
+                    if not cloud or attempt:
+                        raise
+                else:
+                    if not cloud or attempt or response.status_code not in (408, 500, 502, 503, 504):
+                        break
+                time.sleep(1)
             if response.status_code == 429:
                 raise EmbeddingError("Embedding quota reached. Try again later.")
             response.raise_for_status()

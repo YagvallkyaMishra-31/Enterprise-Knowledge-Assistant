@@ -56,8 +56,8 @@ function FallbackIndicator() {
     <div className="mt-3 border border-[#fde68a] bg-[#fffbeb] rounded-lg p-3 flex items-start gap-2">
       <ShieldAlert size={14} className="text-[#d97706] mt-0.5 shrink-0" />
       <div>
-        <p className="text-[12px] font-semibold text-[#92400e]">No matching documents found</p>
-        <p className="text-[12px] text-[#a16207] mt-0.5">The system could not find relevant information in your uploaded documents to answer this question.</p>
+        <p className="text-[12px] font-semibold text-[#92400e]">No verified answer</p>
+        <p className="text-[12px] text-[#a16207] mt-0.5">Check the selected file or ask about a specific topic in the document.</p>
       </div>
     </div>
   )
@@ -67,7 +67,7 @@ function FallbackIndicator() {
 function MessageBubble({ role, text, sources, isStreaming }) {
   const isUser = role === 'user'
   const hasSources = sources && Array.isArray(sources) && sources.length > 0
-  const isFallback = !isUser && !isStreaming && sources && Array.isArray(sources) && sources.length === 0
+  const isFallback = text?.includes("I don't have enough information") && !isUser && !isStreaming && sources && Array.isArray(sources) && sources.length === 0
 
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'} mb-4`}>
