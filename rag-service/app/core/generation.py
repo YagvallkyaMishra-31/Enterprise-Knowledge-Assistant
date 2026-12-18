@@ -41,6 +41,29 @@ def supported(sentence, evidence):
         set(re.findall(r"\w+", sentence.casefold())) & words)
 
 
+# A model may fill in a missing year from another event in the context.
+# Keep only an exact date/time span for a standalone answer to a "when" question.
+DATE_TIME = re.compile(
+    r"(?P<day>(?:January|February|March|April|May|June|July|August|September|October|November|December)"
+    r" (?:[12]\d|3[01]|[1-9]))(?:,? (?P<year>\d{4}),?)? at (?P<time>\d{1,2}:\d{2} [A-Z]{2,5})")
+
+
+def grounded_text(sentence, evidence, question):
+    if supported(sentence, evidence):
+        return sentence
+    if not re.match(r"when\b", question.strip(), re.I):
+        return None
+    proposed = DATE_TIME.fullmatch(sentence.rstrip("."))
+    if not proposed or not proposed["year"]:
+        return None
+    matches = [date for date in DATE_TIME.finditer(evidence) if date["day"] == proposed["day"]]
+    if matches and all(not m["year"] and m["time"] == proposed["time"] for m in matches):
+        span = matches[0].group()
+        if supported(span, evidence):
+            return span
+    return None
+
+
 def _sentences(question, chunks):
     if not chunks:
         yield FALLBACK
@@ -62,14 +85,16 @@ def _sentences(question, chunks):
             pending = pending[match.end():]
             if not sentence:
                 continue
-            if not supported(sentence, evidence):
+            sentence = grounded_text(sentence, evidence, question)
+            if not sentence:
                 if not emitted:
                     yield FALLBACK
                 return
             yield (" " if emitted else "") + sentence
             emitted = True
-    if supported(pending.strip(), evidence):
-        yield (" " if emitted else "") + pending.strip()
+    final = grounded_text(pending.strip(), evidence, question)
+    if final:
+        yield (" " if emitted else "") + final
     elif not emitted:
         yield FALLBACK
 

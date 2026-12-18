@@ -5,7 +5,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from app.core.config import settings
-from app.core.generation import FALLBACK, generate_answer, generate_answer_stream, supported
+from app.core.generation import FALLBACK, generate_answer, generate_answer_stream, grounded_text, supported
 from app.main import app
 
 CHUNKS = [{"chunkText": "The first launch was in May 2024."}]
@@ -18,6 +18,16 @@ class GroundingTests(unittest.TestCase):
         self.assertTrue(supported("Elm allows 18 days.", evidence))
         self.assertFalse(supported("Refunds are permitted.", "Refunds are not permitted."))
         self.assertFalse(supported("Refunds are not permitted.", "Refunds are permitted."))
+
+    def test_omit_unsubstantiated_year_without_changing_date_or_time(self):
+        question = "When did it open?"
+        evidence = "It opened on March 4 at 09:30 UTC. It closed in 2023."
+        answer = "March 4, 2023, at 09:30 UTC"
+        self.assertEqual(grounded_text(answer, evidence, question), "March 4 at 09:30 UTC")
+        self.assertIsNone(grounded_text(answer, evidence.replace("09:30", "11:30"), question))
+        self.assertIsNone(grounded_text(answer, evidence.replace("March 4", "March 4, 2021"), question))
+        self.assertIsNone(grounded_text(answer, evidence, "How much?"))
+        self.assertIsNone(grounded_text(answer, "It did not open on March 4 at 09:30 UTC.", question))
 
     def test_identifiers_and_missing_names(self):
         self.assertTrue(supported("Emerald-42", "The access code is Emerald-42."))
