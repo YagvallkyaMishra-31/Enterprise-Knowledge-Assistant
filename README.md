@@ -7,9 +7,9 @@ Run the full document assistant locally with Ollama or try a hosted example usin
 
 [Account recovery, privacy and pilot operations](docs/PILOT.md)
 
-## [Open the public demo](https://enterprise-knowledge-assistant-ylhe.onrender.com)
+## [Open the interactive preview](https://yagvallkyamishra-31.github.io/Enterprise-Knowledge-Assistant/)
 
-Type a question about the fictional handbook or choose an example. Both share three questions per session. Typed questions require consent to cloud processing. Never enter private information. Try the paid leave question to check the citation, then ask about France to see how the assistant handles a missing fact. The free instance may take over a minute to wake. Reload once if the sample library is still preparing.
+Type a question about the fictional handbook or choose an example. Both share three questions per session. Typed questions require consent to cloud processing. Never enter private information. Try the paid leave question to check the citation, then ask about France to see how the assistant handles a missing fact. The preview works independently while the free instance starts. Select Open live demo when ready.
 
 The demo uses Render, Neon, Groq and Cloudflare Workers AI. The open handbook uses fictional documents. The [open beta workspace](https://enterprise-knowledge-assistant-ylhe.onrender.com/workspace/register) supports small synthetic uploads and cited answers. Use sample data only. See [setup and retention](docs/CLOUD_SETUP.md#open-beta-workspace). The full application keeps uploads and unrestricted chat local by default.
 

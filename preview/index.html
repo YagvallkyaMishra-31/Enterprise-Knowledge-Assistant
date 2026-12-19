@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Explore document Q&A with exact source passages. Try a fictional handbook, then ask your own questions in the live assistant.">
+<title>Knowledge Assistant · A guided demo</title>
+<link rel="icon" href="book.svg">
+<link rel="stylesheet" href="style.css">
+<script src="demo.js" defer></script>
+</head>
+<body>
+<header><strong><img src="book.svg" width="32" height="32" alt="">Knowledge Assistant</strong><a href="https://github.com/YagvallkyaMishra-31/Enterprise-Knowledge-Assistant">GitHub ↗</a></header>
+<main>
+<p class="label">Interactive preview</p>
+<h1>Ask a question.<br><em>Check the source.</em></h1>
+<p>Explore four sample answers from a fictional employee handbook. Pick a question to see what the documents support.</p>
+<section aria-label="Northwind Studio handbook">
+<div class="choices">
+<h2>Northwind Studio</h2>
+<button aria-pressed="true">How much leave do I get?</button>
+<button aria-pressed="false">What’s my daily meal allowance?</button>
+<button aria-pressed="false">Who approves international travel?</button>
+<button aria-pressed="false">What’s the capital of France?</button>
+</div>
+<article aria-live="polite">
+<span class="label">Sample answer</span>
+<h2 id="answer">You get 24 days of paid leave each year.</h2>
+<details open><summary>Paid leave.txt</summary><blockquote>Northwind Studio employees receive 24 days of paid leave each year.</blockquote></details>
+<p id="missing" hidden>This handbook only covers leave, meals and travel approvals. There’s no supporting passage to cite.</p>
+</article>
+</section>
+<footer>
+<div><strong id="status" role="status">Connecting to the live demo…</strong>
+<small id="note">Startup can take up to two minutes. You can use the preview while you wait.</small></div>
+<button id="launch" disabled>Connecting…</button>
+</footer>
+<noscript>Enable JavaScript for interactive questions and live access.</noscript>
+</main>
+</body>
+</html>
