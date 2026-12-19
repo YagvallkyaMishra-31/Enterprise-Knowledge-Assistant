@@ -54,9 +54,14 @@ if mode == "cloud":
 if "CORS_ALLOWED_ORIGINS" in os.environ:
     backend["CORS_ALLOWED_ORIGINS"] = os.environ["CORS_ALLOWED_ORIGINS"]
 try:
+    # Serve the static shell while the two internal services initialize.
+    revision = os.getenv("RENDER_GIT_COMMIT", "")
+    start("caddy", "run", "--config", "Caddyfile",
+          env=dict(HOME="/tmp", PORT=os.environ["PORT"], GOMAXPROCS="1", GOMEMLIMIT="32MiB",
+                   RELEASE_SHA=revision if re.fullmatch("[a-f0-9]{40}", revision) else "local"))
     start("python", "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", env=rag)
     for _ in range(60):
-        if children[0].poll() is not None:
+        if children[-1].poll() is not None:
             raise SystemExit("FastAPI startup failed")
         try:
             urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=1).close()
@@ -67,10 +72,6 @@ try:
         raise SystemExit("FastAPI startup timed out")
     start("/opt/java/openjdk/bin/java", "-Xmx128m", "-Xss512k", "-XX:+UseSerialGC",
           "-XX:ActiveProcessorCount=1", "-XX:TieredStopAtLevel=1", "-jar", "backend.jar", env=backend)
-    revision = os.getenv("RENDER_GIT_COMMIT", "")
-    start("caddy", "run", "--config", "Caddyfile",
-          env=dict(HOME="/tmp", PORT=os.environ["PORT"], GOMAXPROCS="1", GOMEMLIMIT="32MiB",
-                   RELEASE_SHA=revision if re.fullmatch("[a-f0-9]{40}", revision) else "local"))
     while all(child.poll() is None for child in children):
         time.sleep(1)
     raise SystemExit("Demo process exited")

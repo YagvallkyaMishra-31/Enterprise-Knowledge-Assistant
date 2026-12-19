@@ -15,6 +15,25 @@
         header Cache-Control "no-store"
         respond "{$RELEASE_SHA:local}" 200
     }
+    # Only the public, anonymous handbook can be checked by the Pages preview.
+    @preview {
+        method GET
+        path /preview-ready
+    }
+    handle @preview {
+        header Cache-Control "no-store"
+        header Access-Control-Allow-Origin "https://yagvallkyamishra-31.github.io"
+        rewrite * /api/demo
+        reverse_proxy 127.0.0.1:8080 {
+            header_up -Cookie
+            header_up -Authorization
+            header_up -Origin
+            header_down -Set-Cookie
+        }
+    }
+    handle /preview-ready {
+        respond 405
+    }
     @demo path /api/demo /api/demo/ask /api/demo/ask/* /api/health
     handle @demo {
         request_body {
