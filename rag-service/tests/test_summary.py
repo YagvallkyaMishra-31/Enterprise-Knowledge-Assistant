@@ -1,12 +1,22 @@
 import unittest
 from unittest.mock import patch
 
-from app.core.summary import wants_summary, summarize
+from app.core.summary import wants_summary, summarize, task_for
 from app.core.embeddings import get_embedding
 from app.core.config import settings
 
 
 class SummaryTests(unittest.TestCase):
+    def test_candidate_overview(self):
+        for question in ("tell me about this candidate", "Who is the applicant?",
+                         "Could you briefly describe this person?", "Tell me about my CV"):
+            self.assertTrue(wants_summary(question), question)
+            self.assertEqual(task_for(question), "brief")
+        self.assertTrue(wants_summary("Summarize this résumé"))
+        for question in ("Tell me about this candidate's salary", "Who is the candidate's manager?",
+                         "Tell me about this candidate in relation to AWS", "Tell me about Python"):
+            self.assertFalse(wants_summary(question), question)
+
     def test_intent(self):
         for prompt in ("summarize it", "Summarise this PDF.", "give me a summary", "what is this about?"):
             self.assertTrue(wants_summary(prompt), prompt)

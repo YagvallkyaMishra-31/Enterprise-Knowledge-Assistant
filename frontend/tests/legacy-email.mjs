@@ -15,6 +15,10 @@ try {
     function reply(status, body) {
       return request.respond({ status, contentType: 'application/json', body: JSON.stringify(body) })
     }
+    if (path.endsWith('/one/messages')) return reply(200, [
+      {id:'first', question:'Summarize it', answer:'Project experience and skills.\n'.repeat(60), sources:[]},
+      {id:'second', question:'What is the salary?', answer:"I don't have enough information in your documents to answer that.", sources:[]}
+    ])
     if (path.endsWith('/auth/mail')) return reply(200, true)
     if (path.endsWith('/auth/login')) return reply(200, {accessToken:'fixture', expiresIn:900000})
     if (path.endsWith('/workspace/library')) return reply(200, { pins:[], answers:[{id:'saved', session:'one', question:'What is due?'}] })
@@ -60,6 +64,19 @@ try {
     await page.waitForFunction(text => document.body.innerText.includes(text), {}, code === 'valid' ? 'Password recovery enabled' : 'Check your code')
     assert.equal(verified, code === 'valid')
   }
+  await page.click('[aria-label="Close panel"]')
+  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
+  await click('Chat')
+  await page.locator('nav.chat-history button').click()
+  await page.waitForFunction(() => document.body.innerText.includes('No verified answer'))
+  for (const width of [1280, 390]) {
+    await page.setViewport({width, height:680})
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    assert.equal(await page.evaluate(() => window.scrollY), 0)
+    assert.ok(await page.$eval('main .chat-history', el => el.scrollTop > 0))
+    assert.ok(await page.$eval('[aria-label="Your question"]', el => el.getBoundingClientRect().bottom <= innerHeight))
+  }
+  console.log('PASS long conversation and refusal stay inside the chat viewport')
   console.log('PASS legacy account verification UI with mocked API')
 } finally {
   await browser.close()

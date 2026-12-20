@@ -13,8 +13,16 @@ SUMMARY = re.compile(
     r"(?:please )?(?:(?:can|could|would) you )?(?:(?:briefly )?summari[sz]e|"
     r"(?:give|show|write|provide|create)(?: me)? (?:a |an |the )?(?:brief |short |quick )?"
     r"(?:summary|overview|key points)|summary|overview|key points)"
-    r"(?: (?:of|from))?(?: (?:(?:the|my|this) )?(?:(?:selected|uploaded) )?(?:it|this|file|pdf|document|text|paper))?"
+    r"(?: (?:of|from))?(?: (?:(?:the|my|this) )?(?:(?:selected|uploaded) )?(?:it|this|file|pdf|document|text|paper|cv|résumé|resume|candidate|applicant))?"
     r"(?: for me)?(?: please)?[.!?]*", re.I)
+
+
+# Match the entire request so topic-specific follow-ups still require evidence.
+PROFILE = re.compile(
+    r"(?:please )?(?:(?:can|could|would) you )?(?:briefly )?"
+    r"(?:tell me about|describe|introduce|who is|who's) "
+    r"(?:this|the|my) (?:candidate|applicant|person|cv|résumé|resume|document|pdf|file)"
+    r"(?: please)?[.!?]*", re.I)
 
 
 TASKS = {
@@ -28,6 +36,8 @@ ACTION = re.compile(r"\b(?:must|shall|required to|needs? to|due by|deadline|to-d
 
 
 def task_for(question):
+    if PROFILE.fullmatch(" ".join(question.split())):
+        return "brief"
     return TASKS.get(" ".join(question.casefold().split()).rstrip(".!?।"), "summary")
 
 
@@ -37,7 +47,7 @@ def wants_summary(question):
         return True
     if re.match(r"what(?: is|'s) ", text, re.I):
         return bool(re.fullmatch(r"what(?: is|'s) (?:this|it|(?:this|the) (?:pdf|file|document)) about[?!.]*", text, re.I))
-    return bool(SUMMARY.fullmatch(text))
+    return bool(SUMMARY.fullmatch(text) or PROFILE.fullmatch(text))
 
 
 def highlights(rows, mode="summary"):

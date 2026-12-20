@@ -3,7 +3,7 @@ import WorkspaceNav from '../components/WorkspaceNav'
 import { listDocuments } from '../api/documents'
 import { exportChat, workspace } from '../api/workspace'
 import Bookplate from '../components/Bookplate'
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { listSessions, createSession, getSessionMessages, askQuestionStream, parseSSEStream } from '../api/chat'
@@ -124,12 +124,8 @@ export default function ChatPage() {
   const [error, setError] = useState(null)
   const [creatingSess, setCreatingSess] = useState(false)
 
-  const messagesEndRef = useRef(null)
+  const historyRef = useRef(null)
   const inputRef = useRef(null)
-
-  const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
-  }, [])
 
   useEffect(() => {
     listDocuments(token).then(rows => setDocuments(rows.filter(d => d.uploadStatus === 'READY')))
@@ -182,10 +178,18 @@ export default function ChatPage() {
   }, [sessionId, token])
 
   useEffect(() => {
-    const target = hash && document.getElementById(hash.slice(1))
-    if (target && !streaming) target.scrollIntoView({block:'center'})
-    else scrollToBottom()
-  }, [hash, messages, streamText, streaming, scrollToBottom])
+    const history = historyRef.current
+    if (!history || loadingMessages) return
+    const target = hash && !streaming && document.getElementById(hash.slice(1))
+    if (target && history.contains(target)) {
+      history.scrollTop = target.offsetTop - (history.clientHeight - target.offsetHeight) / 2
+      return
+    }
+    history.scrollTo({
+      top: history.scrollHeight,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    })
+  }, [hash, messages, streamText, streaming, loadingMessages])
 
   async function editChat(remove) {
     const current = sessions.find(s => s.id === sessionId)
@@ -274,7 +278,7 @@ export default function ChatPage() {
         setStreaming(false)
         setStreamText('')
         setStreamSources(null)
-        inputRef.current?.focus()
+        inputRef.current?.focus({preventScroll:true})
       }
     }
   }
@@ -392,7 +396,7 @@ export default function ChatPage() {
               </div>
             </details>
             {/* Messages */}
-            <div className="chat-history flex-1 min-h-32 overflow-auto custom-scrollbar px-4 sm:px-6 py-6">
+            <div ref={historyRef} className="chat-history relative flex-1 min-h-0 overflow-auto overscroll-contain custom-scrollbar px-4 sm:px-6 py-6">
               {loadingMessages ? (
                 <div className="space-y-3">{[1, 2, 3, 4].map(i => <div key={i} className="skeleton h-14 w-3/4" style={{ marginLeft: i % 2 === 0 ? 'auto' : 0 }} />)}</div>
               ) : messages.length === 0 && !streaming ? (
@@ -426,7 +430,6 @@ export default function ChatPage() {
                   {streaming && (
                     <MessageBubble role="assistant" text={streamText || 'Checking documents…'} sources={streamSources} isStreaming />
                   )}
-                  <div ref={messagesEndRef} />
                 </>
               )}
             </div>
