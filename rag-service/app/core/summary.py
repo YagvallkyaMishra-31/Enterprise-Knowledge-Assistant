@@ -25,6 +25,22 @@ PROFILE = re.compile(
     r"(?: please)?[.!?]*", re.I)
 
 
+SKILL_QUERY = re.compile(
+    r"(?:please )?(?:(?:can|could) you )?"
+    r"(?:(?:what are|list|show|tell me|give me)(?: me)? "
+    r"(?:(?:the|this) (?:candidate|applicant)['’]s |my |his |her |their |the )?"
+    r"|(?:what|which) )"
+    r"(?P<topic>(?:technical |key |core )?skills|programming languages)"
+    r"(?: (?:does (?:the candidate|this candidate|he|she)|do (?:they|I)) (?:have|know|use)"
+    r"| (?:listed )?in (?:this|the|my) (?:resume|cv|résumé))?[?!.]*", re.I)
+LANGUAGE_LINE = re.compile(r"^(?:programming )?languages\s*:", re.I)
+SPOKEN = re.compile(r"\b(?:english|hindi|spanish|french|german|mandarin|arabic|native|fluent)\b", re.I)
+SKILL_LINE = re.compile(
+    r"^(?:(?:technical )?skills|(?:programming )?languages|backend(?: & apis)?|frontend|"
+    r"databases?|frameworks?|libraries|tools|cloud|devops|ai/ml|machine learning)"
+    r"(?: (?:&|and) [\w /+-]+)?\s*:", re.I)
+
+
 TASKS = {
     "key insights": "brief", "structured summary": "brief", "मुख्य बातें": "brief",
     "action items": "actions", "list action items": "actions", "कार्य सूची": "actions",
@@ -36,14 +52,18 @@ ACTION = re.compile(r"\b(?:must|shall|required to|needs? to|due by|deadline|to-d
 
 
 def task_for(question):
-    if PROFILE.fullmatch(" ".join(question.split())):
+    text = " ".join(question.split())
+    match = SKILL_QUERY.fullmatch(text)
+    if match:
+        return "languages" if match["topic"].lower() == "programming languages" else "skills"
+    if PROFILE.fullmatch(text):
         return "brief"
     return TASKS.get(" ".join(question.casefold().split()).rstrip(".!?।"), "summary")
 
 
 def wants_summary(question):
     text = " ".join(question.split())
-    if text.casefold().rstrip(".!?।") in TASKS:
+    if SKILL_QUERY.fullmatch(text) or text.casefold().rstrip(".!?।") in TASKS:
         return True
     if re.match(r"what(?: is|'s) ", text, re.I):
         return bool(re.fullmatch(r"what(?: is|'s) (?:this|it|(?:this|the) (?:pdf|file|document)) about[?!.]*", text, re.I))
@@ -97,12 +117,32 @@ def summarize(user_id, ids, mode="summary"):
             ORDER BY c.chunk_index LIMIT 201
         """, (docs[0][0], user_id, settings.embedding_model))
         rows = cur.fetchall()
+    if mode in ("skills", "languages"):
+        label = LANGUAGE_LINE if mode == "languages" else SKILL_LINE
+        excerpts = []
+        seen = set()
+        for doc, name, index, page, content in rows[:200]:
+            if OVERRIDE.search(content):
+                continue
+            for line in re.split(r"[\n•▪]", content):
+                line = line.strip().lstrip("- ").strip()
+                if not label.match(line) or not line.partition(":")[2].strip() or line.casefold() in seen:
+                    continue
+                if LANGUAGE_LINE.match(line) and SPOKEN.search(line):
+                    continue
+                seen.add(line.casefold())
+                excerpts.append((doc, name, index, page, line))
+        if not excerpts:
+            return FALLBACK, []
+        rows = excerpts
     items = highlights(rows[:200], mode)
     if not items and mode == "actions":
         return "No explicit action items detected in the reviewed passages.", []
     if not items:
         return "No readable passages for a summary. Check the selected file.", []
     heading = "Key excerpts" if len(rows) <= 200 else "Key excerpts from the first 200 passages"
+    if mode in ("skills", "languages"):
+        heading = "Listed skills" if mode == "skills" else "Listed languages"
     for item in items:
         line = item["chunkText"]
         if len(line) > 150:
@@ -129,4 +169,4 @@ def summarize(user_id, ids, mode="summary"):
             overview = FALLBACK
         if overview and overview != FALLBACK:
             heading = "Overview\n" + overview + "\n\n" + heading
-    return heading + "\n" + "\n".join("• " + item["chunkText"] for item in items), items
+    return heading + "\n" + "\n".join("• " + item["chunkText"].lstrip("•▪ ") for item in items), items

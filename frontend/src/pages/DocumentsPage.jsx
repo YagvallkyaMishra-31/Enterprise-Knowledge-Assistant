@@ -343,7 +343,7 @@ export default function DocumentsPage() {
                         <StatusBadge status={doc.uploadStatus} />
                         {doc.uploadStatus==='READY' && <button className="ml-2 text-xs text-teal-800 font-semibold hover:underline disabled:opacity-50" disabled={!!opening}
                           aria-label={'Chat with '+doc.filename} onClick={()=>openFile(doc)}>{opening===doc.id?'Opening…':'Chat →'}</button>}
-                        {doc.pageCount && <span className="ml-2 text-xs">{doc.pageCount} pages</span>}
+                        {doc.pageCount && <span className="ml-2 text-xs">{doc.pageCount} {doc.pageCount === 1 ? "page" : "pages"}</span>}
                         {doc.failureReason && <p className="mt-1 text-xs text-red-700 max-w-[150px] md:max-w-none">{doc.failureReason}</p>}
                         {doc.retryable && (
                           <button onClick={() => handleRetry(doc.id)} disabled={retryId !== null}

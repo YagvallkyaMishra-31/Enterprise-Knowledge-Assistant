@@ -106,8 +106,13 @@ def handle_query_stream(
         try:
             ids = [str(value) for value in request.documentIds]
             question = request.question
-            if request.workspace and wants_summary(question):
-                answer, sources = summarize(request.userId, ids, task_for(question))
+            mode = task_for(question)
+            # Prefer explicitly labelled evidence. Unstructured CVs still use normal retrieval.
+            structured = mode in ("skills", "languages")
+            use_summary = request.workspace and wants_summary(question) and (not structured or len(ids) <= 1)
+            if use_summary:
+                answer, sources = summarize(request.userId, ids, mode)
+            if use_summary and (not structured or sources):
                 yield json.dumps({"type": "sources", "sources": sources}) + "\n"
                 yield json.dumps({"type": "token", "text": answer}) + "\n"
                 yield '{"type":"done"}\n'
