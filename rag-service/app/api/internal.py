@@ -108,7 +108,7 @@ def handle_query_stream(
             question = request.question
             mode = task_for(question)
             # Prefer explicitly labelled evidence. Unstructured CVs still use normal retrieval.
-            structured = mode in ("skills", "languages")
+            structured = mode in ("skills", "languages", "education")
             use_summary = request.workspace and wants_summary(question) and (not structured or len(ids) <= 1)
             if use_summary:
                 answer, sources = summarize(request.userId, ids, mode)

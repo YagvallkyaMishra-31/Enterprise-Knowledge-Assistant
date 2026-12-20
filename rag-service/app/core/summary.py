@@ -25,6 +25,15 @@ PROFILE = re.compile(
     r"(?: please)?[.!?]*", re.I)
 
 
+EDUCATION_QUERY = re.compile(
+    r"(?:(?:what|which) degree (?:is (?:the candidate|this candidate|the applicant|he|she)|are (?:they|you|i)) "
+    r"(?:currently )?(?:pursuing|studying|working towards?)(?:,? and (?:at )?(?:which|what) (?:university|college))?"
+    r"|(?:what is|describe|summarize|tell me about) (?:my|their|his|her|(?:the|this) (?:candidate|applicant)['’]s) "
+    r"(?:education|educational background|academic background))[?!.]*", re.I)
+DEGREE = re.compile(r"\b(?:(?:bachelor|master)(?:['’]s)? (?:of|in|degree)|doctorate|ph\.?d|[bm]\.?(?:tech|sc|eng|ba|ca))\b", re.I)
+INSTITUTION = re.compile(r"\b(?:university|college|institute|polytechnic)\b", re.I)
+
+
 SKILL_QUERY = re.compile(
     r"(?:please )?(?:(?:can|could) you )?"
     r"(?:(?:what are|list|show|tell me|give me)(?: me)? "
@@ -37,7 +46,7 @@ LANGUAGE_LINE = re.compile(r"^(?:programming )?languages\s*:", re.I)
 SPOKEN = re.compile(r"\b(?:english|hindi|spanish|french|german|mandarin|arabic|native|fluent)\b", re.I)
 SKILL_LINE = re.compile(
     r"^(?:(?:technical )?skills|(?:programming )?languages|backend(?: & apis)?|frontend|"
-    r"databases?|frameworks?|libraries|tools|cloud|devops|ai/ml|machine learning)"
+    r"databases?|frameworks?|libraries|tools|cloud|devops|ai(?:\s*/\s*(?:genai|ml))?|genai|machine learning)"
     r"(?: (?:&|and) [\w /+-]+)?\s*:", re.I)
 
 
@@ -53,6 +62,8 @@ ACTION = re.compile(r"\b(?:must|shall|required to|needs? to|due by|deadline|to-d
 
 def task_for(question):
     text = " ".join(question.split())
+    if EDUCATION_QUERY.fullmatch(text):
+        return "education"
     match = SKILL_QUERY.fullmatch(text)
     if match:
         return "languages" if match["topic"].lower() == "programming languages" else "skills"
@@ -63,7 +74,7 @@ def task_for(question):
 
 def wants_summary(question):
     text = " ".join(question.split())
-    if SKILL_QUERY.fullmatch(text) or text.casefold().rstrip(".!?।") in TASKS:
+    if EDUCATION_QUERY.fullmatch(text) or SKILL_QUERY.fullmatch(text) or text.casefold().rstrip(".!?।") in TASKS:
         return True
     if re.match(r"what(?: is|'s) ", text, re.I):
         return bool(re.fullmatch(r"what(?: is|'s) (?:this|it|(?:this|the) (?:pdf|file|document)) about[?!.]*", text, re.I))
@@ -88,13 +99,37 @@ def highlights(rows, mode="summary"):
                                            pageNumber=page, chunkText=line)))
     # Pick a representative passage in each region, preserving reading order.
     frequency = Counter(term for terms, _ in candidates for term in terms)
-    count = min(5, len(candidates))
+    count = min(10 if mode == "skills" else 5, len(candidates))
     result = []
     for i in range(count):
         region = candidates[i * len(candidates) // count:(i + 1) * len(candidates) // count]
         _, item = max(region, key=lambda pair: sum(frequency[t] for t in pair[0]) / (1 + len(pair[0])) ** .5)
         result.append(item)
     return result
+
+
+def education_lines(rows):
+    """Quote degree lines and adjacent institution lines, retaining page provenance."""
+    lines = []
+    for doc, name, index, page, content in rows:
+        if OVERRIDE.search(content):
+            continue
+        for line in content.splitlines():
+            line = line.strip()
+            if line:
+                lines.append((doc, name, index, page, line))
+    selected = set()
+    for i, row in enumerate(lines):
+        if not DEGREE.search(row[-1]):
+            continue
+        selected.add(i)
+        if INSTITUTION.search(row[-1]):
+            continue
+        for j in (i - 1, i + 1):
+            if 0 <= j < len(lines) and lines[j][3] == row[3] and INSTITUTION.search(lines[j][-1]):
+                selected.add(j)
+                break
+    return [lines[i] for i in sorted(selected)]
 
 
 def summarize(user_id, ids, mode="summary"):
@@ -117,6 +152,10 @@ def summarize(user_id, ids, mode="summary"):
             ORDER BY c.chunk_index LIMIT 201
         """, (docs[0][0], user_id, settings.embedding_model))
         rows = cur.fetchall()
+    if mode == "education":
+        rows = education_lines(rows[:200])
+        if not rows:
+            return FALLBACK, []
     if mode in ("skills", "languages"):
         label = LANGUAGE_LINE if mode == "languages" else SKILL_LINE
         excerpts = []
@@ -141,6 +180,8 @@ def summarize(user_id, ids, mode="summary"):
     if not items:
         return "No readable passages for a summary. Check the selected file.", []
     heading = "Key excerpts" if len(rows) <= 200 else "Key excerpts from the first 200 passages"
+    if mode == "education":
+        heading = "Education listed in the document"
     if mode in ("skills", "languages"):
         heading = "Listed skills" if mode == "skills" else "Listed languages"
     for item in items:

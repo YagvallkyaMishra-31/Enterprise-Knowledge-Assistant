@@ -35,6 +35,24 @@ class SummaryTests(unittest.TestCase):
             self.assertNotIn("• •", answer)
         self.assertFalse(wants_summary("What skills does the candidate lack?"))
 
+    @patch("app.core.summary.get_db_connection")
+    def test_degree_and_six_skills(self, connect):
+        cur = connect.return_value.cursor.return_value.__enter__.return_value
+        rows = [("a", "cv.pdf", 1, 1, "EDUCATION\nExample University\nBachelor of Science | Present\nSKILLS"),
+                ("a", "cv.pdf", 2, 1, "• Languages: Python • Frontend: React • Backend: Java "
+                 "• AI / GenAI: RAG • Databases: SQLite • Tools: Git")]
+        cur.fetchall.side_effect = [[("a",)], rows, [("a",)], rows]
+        q = "What degree is the candidate pursuing and at which university?"
+        self.assertTrue(wants_summary(q))
+        self.assertFalse(wants_summary("What degree is the candidate pursuing at Harvard?"))
+        answer, sources = summarize("owner", ["a"], task_for(q))
+        self.assertIn("Example University", answer)
+        self.assertIn("Bachelor of Science", answer)
+        self.assertEqual(len(sources), 2)
+        answer, sources = summarize("owner", ["a"], "skills")
+        self.assertEqual(len(sources), 6)
+        self.assertIn("AI / GenAI: RAG", answer)
+
     def test_intent(self):
         for prompt in ("summarize it", "Summarise this PDF.", "give me a summary", "what is this about?"):
             self.assertTrue(wants_summary(prompt), prompt)
