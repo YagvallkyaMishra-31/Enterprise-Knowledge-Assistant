@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { parseSSEStream } from '../src/api/chat.js'
+import { parseSSEStream, askQuestionStream } from '../src/api/chat.js'
 
 function read(text) {
   const body = new ReadableStream({
@@ -32,4 +32,21 @@ test('does not treat malformed or mismatched events as successful completion', a
 test('error ends the stream before subsequent done', async () => {
   const events = await read(token + 'event:error\ndata:{"type":"error"}\n\n' + done)
   assert.deepEqual(events.map(e => e.event), ['token', 'error'])
+})
+
+test('only an unauthorized ask retries, once with a renewed session', async t => {
+  const statuses = [401, 200, 401, 401, 502]
+  const headers = []
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    headers.push(options.headers.Authorization)
+    assert.deepEqual(JSON.parse(options.body), {question:'Skills?',documentIds:['cv'],followUp:true})
+    return new Response('{}', {status:statuses.shift()})
+  })
+  const renew = t.mock.fn(async () => 'renewed')
+  const ask = () => askQuestionStream('old','one','Skills?',['cv'],true,undefined,renew)
+  assert.ok(await ask())
+  await assert.rejects(ask(), /Session expired/)
+  await assert.rejects(ask(), /502/)
+  assert.equal(renew.mock.callCount(), 2)
+  assert.deepEqual(headers, ['Bearer old','Bearer renewed','Bearer old','Bearer renewed','Bearer old'])
 })

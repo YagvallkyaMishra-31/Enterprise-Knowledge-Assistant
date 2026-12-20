@@ -91,7 +91,7 @@ function MessageBubble({ role, text, sources, isStreaming, open }) {
 /* ── Main Chat Page ── */
 export default function ChatPage() {
   const [menuOpen, setMenuOpen] = useState(false)
-  const { token, logout } = useAuth()
+  const { token, logout, renew } = useAuth()
   const { hash, state } = useLocation()
   const initialDocument = state?.documentId
   const { sessionId } = useParams()
@@ -243,7 +243,7 @@ export default function ChatPage() {
     const timeout = setTimeout(()=>controller.abort('timeout'), 150000)
     try {
       stream.current = controller
-      const body = await askQuestionStream(token, sessionId, question, scope, followUp, controller.signal)
+      const body = await askQuestionStream(token, sessionId, question, scope, followUp, controller.signal, renew)
       let answerId
       let fullText = ''
       let sources = null

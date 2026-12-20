@@ -38,12 +38,17 @@ export async function getSessionMessages(token, sessionId) {
  * Sends a question and returns a ReadableStream reader for SSE consumption.
  * Uses fetch + ReadableStream because EventSource doesn't support custom headers (JWT).
  */
-export async function askQuestionStream(token, sessionId, question, documentIds = [], followUp = false, signal) {
+export async function askQuestionStream(token, sessionId, question, documentIds = [], followUp = false, signal, renew) {
   const res = await fetch(`${BASE}/${sessionId}/ask`, {
     method: 'POST',
     headers: authHeaders(token),
     body: JSON.stringify({ question, documentIds, followUp }), signal,
   })
+  if (res.status === 401) {
+    const fresh = !signal?.aborted && await renew?.()
+    if (fresh && !signal?.aborted) return askQuestionStream(fresh, sessionId, question, documentIds, followUp, signal)
+    throw new Error('Session expired. Copy your question and sign in again.')
+  }
   if (res.status === 429) throw new Error("Question limit reached. Wait a minute or check daily limits in Documents → View usage.")
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))

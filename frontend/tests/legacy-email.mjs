@@ -8,6 +8,7 @@ try {
   const email = 'legacy@example.invalid'
   let verified = false
   let sent = false
+  let renewals = 0
   await page.setRequestInterception(true)
   page.on('request', request => {
     const path = new URL(request.url()).pathname
@@ -15,16 +16,27 @@ try {
     function reply(status, body) {
       return request.respond({ status, contentType: 'application/json', body: JSON.stringify(body) })
     }
+    if (path.endsWith('/auth/refresh')) {
+      renewals++
+      assert.equal(JSON.parse(request.postData()).refreshToken, 'first')
+      return reply(200, {accessToken:'renewed', refreshToken:'second', expiresIn:900000})
+    }
+    if (path.endsWith('/one/ask')) {
+      if (request.headers().authorization === 'Bearer fixture') return reply(401)
+      assert.equal(request.headers().authorization, 'Bearer renewed')
+      return request.respond({status:200, contentType:'text/event-stream',
+        body:'data: {"type":"token","text":"Renewal succeeded"}\n\ndata: {"type":"done","answerId":"third"}\n\n'})
+    }
     if (path.endsWith('/one/messages')) return reply(200, [
       {id:'first', question:'Summarize it', answer:'Project experience and skills.\n'.repeat(60), sources:[]},
       {id:'second', question:'What is the salary?', answer:"I don't have enough information in your documents to answer that.", sources:[]}
     ])
     if (path.endsWith('/auth/mail')) return reply(200, true)
-    if (path.endsWith('/auth/login')) return reply(200, {accessToken:'fixture', expiresIn:900000})
+    if (path.endsWith('/auth/login')) return reply(200, {accessToken:'fixture', refreshToken:'first', expiresIn:900000})
     if (path.endsWith('/workspace/library')) return reply(200, { pins:[], answers:[{id:'saved', session:'one', question:'What is due?'}] })
     if (path.endsWith('/chat/sessions')) return reply(200, [{id:'one', title:'My chat'}])
     if (path.endsWith('/workspace/email')) {
-      assert.equal(request.headers().authorization, 'Bearer fixture')
+      assert.equal(request.headers().authorization, renewals ? 'Bearer renewed' : 'Bearer fixture')
       if (request.method() === 'GET') return reply(200, {email, enabled:true, verified})
       if (request.method() === 'POST') {
         sent = true
@@ -77,6 +89,11 @@ try {
     assert.ok(await page.$eval('[aria-label="Your question"]', el => el.getBoundingClientRect().bottom <= innerHeight))
   }
   console.log('PASS long conversation and refusal stay inside the chat viewport')
+  await page.locator('[aria-label="Your question"]').fill("What skills?")
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => document.body.innerText.includes('Renewal succeeded'), {timeout:5000})
+  assert.equal(renewals, 1)
+  console.log('PASS automatic recovery from rejected access token')
   console.log('PASS legacy account verification UI with mocked API')
 } finally {
   await browser.close()

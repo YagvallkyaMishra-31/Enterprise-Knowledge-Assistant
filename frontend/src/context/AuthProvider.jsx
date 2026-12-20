@@ -22,6 +22,26 @@ export function AuthProvider({ children }) {
     })
   }, [])
 
+  // Timer and rejected chat requests must share one rotating refresh token.
+  const renewing = useRef(null)
+  const renew = useCallback(() => {
+    const original = refresh.current
+    if (!original) return Promise.resolve(null)
+    if (renewing.current?.original === original) return renewing.current.promise
+    const promise = renewSession(original).then(next => {
+      if (refresh.current !== original) {
+        void revokeSession(next.refreshToken).catch(() => {})
+        return null
+      }
+      login(next, session.user)
+      return next.accessToken
+    }).catch(() => null).finally(() => {
+      if (renewing.current?.original === original) renewing.current = null
+    })
+    renewing.current = {original, promise}
+    return promise
+  }, [login, session])
+
   useEffect(() => {
     if (!session) return
     let pending = false
@@ -32,13 +52,9 @@ export function AuthProvider({ children }) {
       const original = refresh.current
       if (!original) return
       pending = true
-      try {
-        const next = await renewSession(original)
-        if (refresh.current === original) login(next, session.user)
-        else void revokeSession(next.refreshToken).catch(() => {})
-      } catch {
-        if (refresh.current === original) logout()
-      }
+      const token = await renew()
+      if (!token && refresh.current === original) logout()
+      pending = false
     }
     const timer = setTimeout(checkExpiry, Math.max(1000, session.expiresAt - Date.now() - 60000))
     document.addEventListener('visibilitychange', checkExpiry)
@@ -50,10 +66,10 @@ export function AuthProvider({ children }) {
       document.removeEventListener('pointerdown', touch)
       document.removeEventListener('keydown', touch)
     }
-  }, [session, login, logout])
+  }, [session, renew, logout])
 
   return (
-    <AuthContext.Provider value={{ token: session?.token, user: session?.user, login, logout }}>
+    <AuthContext.Provider value={{ token: session?.token, user: session?.user, login, logout, renew }}>
       {children}
     </AuthContext.Provider>
   )
